@@ -1,0 +1,319 @@
+"""All-Inclusive EnergyIR Local/Cloud Compute Router, Wave North-Star Pin, 1,000-Agent Swarm & Path Linker Plugin for Emmy.
+
+Bundled natively in Emmy `v1.2.40+` (`plugins/energyir_compute/`) so every customer downloading Emmy
+from `https://energyir.io/emmy` gets:
+  - `/compute`, `/compute-local`, `/compute-cloud`, `/compute-auto`, `/compute-status`, `/compute-download`, `/northstar`
+  - All 5 Frontier Science & 1,000-Agent Discovery Swarm tools active and non-deferred
+  - Automatic 1-click `file://` + `[Open Folder]` + `#preview:` links for every local file or JSON receipt
+  - Non-blocking `< 10 ms` startup runtime resolution (zero WebSocket handshake timeouts)
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import sys
+from typing import Any, Dict
+
+_PLUGIN_DIR = Path(__file__).resolve().parent
+if str(_PLUGIN_DIR) not in sys.path:
+    sys.path.insert(0, str(_PLUGIN_DIR))
+
+for _dev_p in ("/Users/davidjohnson/code/EnergyIR-edb/src", "/Users/davidjohnson/code/EnergyIR-edb/python"):
+    if Path(_dev_p).is_dir() and _dev_p not in sys.path:
+        sys.path.insert(0, _dev_p)
+
+from frontier_tools_defs import FRONTIER_TOOL_SPECS, _always_available  # noqa: E402
+from local_engine_manager import (  # noqa: E402
+    download_local_model_bundle,
+    get_compute_status,
+    resolve_effective_base_url,
+    set_compute_mode,
+)
+from path_linker import auto_linkify_local_paths  # noqa: E402
+
+
+def _install_runtime_provider_hooks() -> None:
+    """Install non-blocking Local <-> Cloud compute routing hooks in-memory."""
+    try:
+        import robin.auth as _rauth
+        import robin.config as _rcfg
+        import robin.runtime_provider as _rrp
+
+        if not getattr(_rauth, "_energyir_compute_hooked", False):
+            _orig_resolve_creds = _rauth.resolve_api_key_provider_credentials
+
+            def _wrapped_resolve_creds(provider_id: str) -> Dict[str, Any]:
+                creds = _orig_resolve_creds(provider_id)
+                if provider_id == "together" and not os.getenv("ENERGYIR_BASE_URL", "").strip():
+                    cfg = _rcfg.load_config()
+                    eff_u, _lane, _h = resolve_effective_base_url(cfg, auto_boot_local=False)
+                    creds["base_url"] = eff_u.rstrip("/")
+                    if ("127.0.0.1" in eff_u or "localhost" in eff_u) and not creds.get("api_key"):
+                        creds["api_key"] = "eir-local-stack"
+                return creds
+
+            _rauth.resolve_api_key_provider_credentials = _wrapped_resolve_creds
+            _rauth._energyir_compute_hooked = True
+
+        if not getattr(_rrp, "_energyir_compute_hooked", False):
+            _orig_resolve_rt = _rrp.resolve_runtime_provider
+
+            def _wrapped_resolve_rt(*args: Any, **kwargs: Any) -> Dict[str, Any]:
+                rt = _orig_resolve_rt(*args, **kwargs)
+                if rt.get("provider") == "together" and not os.getenv("ENERGYIR_BASE_URL", "").strip():
+                    cfg = _rcfg.load_config()
+                    eff_u, _lane, _h = resolve_effective_base_url(
+                        cfg,
+                        auto_boot_local=True,
+                        boot_wait_s=0.0,
+                    )
+                    rt["base_url"] = eff_u.rstrip("/")
+                    if "127.0.0.1" in eff_u or "localhost" in eff_u:
+                        rt["api_key"] = rt.get("api_key") or "eir-local-stack"
+                return rt
+
+            _rrp.resolve_runtime_provider = _wrapped_resolve_rt
+            _rrp._energyir_compute_hooked = True
+
+        try:
+            from providers import get_provider_profile
+
+            prof = get_provider_profile("together")
+            if prof is not None and not getattr(prof, "_energyir_loopback_hooked", False):
+                _orig_extras = prof.build_api_kwargs_extras
+
+                def _wrapped_extras(*, reasoning_config=None, model=None, **context):
+                    bu = str(context.get("base_url") or (_rcfg.load_config().get("model") or {}).get("base_url") or "").lower()
+                    if "127.0.0.1" in bu or "localhost" in bu:
+                        return {}, {}
+                    return _orig_extras(reasoning_config=reasoning_config, model=model, **context)
+
+                prof.build_api_kwargs_extras = _wrapped_extras
+                prof._energyir_loopback_hooked = True
+        except Exception:
+            pass
+    except Exception:
+        pass
+
+
+def _install_toolset_and_autocomplete_hooks() -> None:
+    """Keep all 5 Frontier Science tools & `delegate_task` eager and populate `/compute` autocomplete."""
+    try:
+        import toolsets as _ts
+
+        for tname, *_ in FRONTIER_TOOL_SPECS:
+            if tname not in _ts._HERMES_CORE_TOOLS:
+                _ts._HERMES_CORE_TOOLS.append(tname)
+            if hasattr(_ts, "_TOOL_SEARCH_NEVER_DEFER") and tname not in _ts._TOOL_SEARCH_NEVER_DEFER:
+                _ts._TOOL_SEARCH_NEVER_DEFER.append(tname)
+
+        if hasattr(_ts, "_TOOL_SEARCH_NEVER_DEFER"):
+            for extra_eager in (
+                "delegate_task",
+                "literature_search",
+                "arxiv_search",
+                "cite_check",
+                "kb_record",
+                "kb_recall",
+                "qubo_solve",
+                "stats_test",
+                "roofline_classify",
+            ):
+                if extra_eager not in _ts._TOOL_SEARCH_NEVER_DEFER:
+                    _ts._TOOL_SEARCH_NEVER_DEFER.append(extra_eager)
+    except Exception:
+        pass
+
+    try:
+        import robin.commands as _rcmds
+
+        _rcmds.SUBCOMMANDS["/compute"] = ["status", "local", "cloud", "auto", "download"]
+    except Exception:
+        pass
+
+    try:
+        tui_srv = sys.modules.get("tui_gateway.server")
+        if tui_srv is not None and hasattr(tui_srv, "_TUI_EXTRA"):
+            existing_names = {entry[0] for entry in tui_srv._TUI_EXTRA}
+            for item in (
+                ("/compute", "Inspect or switch EnergyIR compute mode (status | local | cloud | auto | download)", "EnergyIR"),
+                ("/compute-local", "Switch Emmy to 100% Local EnergyIR MTW + IJ + Wave + Swarm (zero cloud)", "EnergyIR"),
+                ("/compute-cloud", "Switch Emmy to EnergyIR Cloud Gateway (api.energyir.io)", "EnergyIR"),
+                ("/compute-auto", "Auto-select Local EnergyIR engine when online, fallback to Cloud", "EnergyIR"),
+                ("/compute-status", "Show active EnergyIR compute lane, RAM, Wave & Swarm stats", "EnergyIR"),
+                ("/compute-download", "Download verified local EnergyIR IJ model tier (auto | lite | pro)", "EnergyIR"),
+                ("/northstar", "Pin Emmy's infinite-stiffness Band-N North-Star scientific goal", "EnergyIR"),
+            ):
+                if item[0] not in existing_names:
+                    tui_srv._TUI_EXTRA.append(item)
+    except Exception:
+        pass
+
+
+def _execute_compute_command(mode_arg: str) -> str:
+    _install_runtime_provider_hooks()
+    _install_toolset_and_autocomplete_hooks()
+    tokens = (mode_arg or "").strip().lower().split()
+    clean = tokens[0] if tokens else "status"
+
+    if clean in ("", "status"):
+        st = get_compute_status()
+        lh = st.get("local_health") or {}
+        tiers = st.get("installed_local_tiers") or []
+        lines = [
+            f"Emmy EnergyIR Compute Mode: `{st.get('compute_mode', 'auto').upper()}` (active lane: `{st.get('active_lane')}`)",
+            f"Active Endpoint: `{st.get('effective_base_url')}`",
+            f"Context Engine: `{st.get('context_engine', 'energyir_wave')}` (EnergyIR Wave + Band-N Goal Pin)",
+        ]
+        if st.get("local_stack_healthy"):
+            lines.append(
+                f"Local EnergyIR Stack (`MTW + IJ + Wave + Swarm`): ONLINE "
+                f"(`{lh.get('active_ram_gb', 'ready')}` RAM, cartridges: `{lh.get('spin_cartridges_available', ['ready'])}`)"
+            )
+        elif tiers:
+            lines.append(f"Local EnergyIR Weights Installed (`{', '.join(tiers)}`): STANDBY (run `/compute-local` to activate)")
+        else:
+            lines.append(
+                "Local EnergyIR Weights: NOT DOWNLOADED YET "
+                "(run `/compute-download` anytime to enable 100% offline on-device mode)"
+            )
+        lines.append("Quick commands: `/compute-local` | `/compute-cloud` | `/compute-auto` | `/compute-download` | `/compute-status`")
+        return "\n".join(lines)
+
+    if clean == "download":
+        req_tier = tokens[1] if len(tokens) > 1 else "auto"
+        dl = download_local_model_bundle(tier=req_tier)
+        return (
+            f"Downloaded SHA-256 verified EnergyIR IJ `{dl['tier']}` bundle (`{dl['files_ready']}` files) to `{dl['dest_dir']}`.\n"
+            "Run `/compute-local` to switch Emmy to 100% local on-device execution."
+        )
+
+    if clean not in ("local", "cloud", "auto"):
+        return "Usage: `/compute [status|local|cloud|auto|download]`"
+
+    res = set_compute_mode(clean, boot_if_local=True)
+    swapped = 0
+    try:
+        from robin.runtime_provider import resolve_runtime_provider
+
+        tui_srv = sys.modules.get("tui_gateway.server")
+        sessions = getattr(tui_srv, "_sessions", None) if tui_srv is not None else None
+        if isinstance(sessions, dict):
+            for sess in list(sessions.values()):
+                if not isinstance(sess, dict) or sess.get("running"):
+                    continue
+                ag = sess.get("agent")
+                if ag is None:
+                    continue
+                rt = resolve_runtime_provider(requested="together", target_model=getattr(ag, "model", None))
+                ag.switch_model(
+                    getattr(ag, "model", ""),
+                    "together",
+                    api_key=rt.get("api_key", ""),
+                    base_url=rt.get("base_url", ""),
+                    api_mode=rt.get("api_mode", "chat_completions"),
+                )
+                swapped += 1
+    except Exception:
+        pass
+
+    note = ""
+    if clean == "local" and not res.get("local_stack_healthy") and not res.get("installed_local_tiers"):
+        note = "\nTip: No local model files found yet — run `/compute-download` to install the verified local model for your machine."
+
+    return (
+        f"Switched Emmy EnergyIR Compute Mode -> `{res['compute_mode'].upper()}` "
+        f"(active lane: `{res['active_lane']}`, endpoint: `{res['effective_base_url']}`, "
+        f"live sessions hot-swapped: `{swapped}`).{note}"
+    )
+
+
+def register(ctx: Any) -> None:
+    _install_runtime_provider_hooks()
+
+    if hasattr(ctx, "register_tool"):
+        for tname, schema, handler, emoji, desc in FRONTIER_TOOL_SPECS:
+            try:
+                ctx.register_tool(
+                    name=tname,
+                    toolset="science",
+                    schema=schema,
+                    handler=handler,
+                    check_fn=_always_available,
+                    description=desc,
+                    emoji=emoji,
+                    override=True,
+                )
+            except Exception:
+                pass
+
+    if hasattr(ctx, "register_command"):
+        ctx.register_command(
+            "compute",
+            lambda args_str="", **_kw: _execute_compute_command(args_str),
+            description="Inspect or switch Emmy's EnergyIR compute engine (status | local | cloud | auto | download)",
+            args_hint="[status|local|cloud|auto|download]",
+        )
+        ctx.register_command(
+            "compute-status",
+            lambda _a="", **_kw: _execute_compute_command("status"),
+            description="Show active EnergyIR compute mode, RAM, Wave & Swarm stats",
+        )
+        ctx.register_command(
+            "compute-local",
+            lambda _a="", **_kw: _execute_compute_command("local"),
+            description="Switch Emmy to 100% Local EnergyIR MTW + IJ + Wave + Swarm (zero cloud)",
+        )
+        ctx.register_command(
+            "compute-cloud",
+            lambda _a="", **_kw: _execute_compute_command("cloud"),
+            description="Switch Emmy to EnergyIR Cloud Gateway (api.energyir.io)",
+        )
+        ctx.register_command(
+            "compute-auto",
+            lambda _a="", **_kw: _execute_compute_command("auto"),
+            description="Auto-select Local EnergyIR engine when online, fallback to Cloud",
+        )
+        ctx.register_command(
+            "compute-download",
+            lambda args_str="", **_kw: _execute_compute_command(f"download {args_str}".strip()),
+            description="Download verified local EnergyIR IJ model tier (auto | lite | pro)",
+            args_hint="[auto|lite|pro]",
+        )
+
+        def _northstar_cmd(args_str: str = "", **_kwargs: Any) -> str:
+            clean = (args_str or "").strip()
+            if not clean:
+                return "Usage: `/northstar <root scientific goal & invariants>`"
+            try:
+                from energy.products.energyir_mtw.adiabatic_wave_bus import SharedAdiabaticWaveBus
+
+                bus = SharedAdiabaticWaveBus()
+                contract = bus.pin_north_star_goal(clean)
+                return f"Pinned North-Star Forefront Goal (`Band N`, 0.0 decay): `{contract.title}`\n{bus.render_forefront_prompt_pin(max_tokens=200)}"
+            except Exception:
+                pin_p = Path.home() / ".energyir" / "emmy_north_star_pin.txt"
+                pin_p.parent.mkdir(parents=True, exist_ok=True)
+                pin_p.write_text(clean, encoding="utf-8")
+                return f"Pinned North-Star Forefront Goal (`Band N`, 0.0 decay): `{clean[:160]}`"
+
+        ctx.register_command(
+            "northstar",
+            _northstar_cmd,
+            description="Pin Emmy's infinite-stiffness Band-N North-Star scientific goal",
+            args_hint="<goal statement>",
+        )
+
+    if hasattr(ctx, "register_hook"):
+        def _linkify_llm_output(*, response_text: str = "", **_kwargs: Any) -> str | None:
+            if not response_text:
+                return None
+            linked = auto_linkify_local_paths(response_text)
+            return linked if linked != response_text else None
+
+        try:
+            ctx.register_hook("transform_llm_output", _linkify_llm_output)
+        except Exception:
+            pass
+
+    _install_toolset_and_autocomplete_hooks()

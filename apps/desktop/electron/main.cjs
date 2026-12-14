@@ -4481,10 +4481,13 @@ function resetBootProgressForReconnect() {
   )
 }
 
+let primaryTeardownPromise = null
+
 function resetRobinConnection() {
   connectionPromise = null
 
   if (hermesProcess && !hermesProcess.killed) {
+    hermesProcess._intentionalTeardown = true
     hermesProcess.kill('SIGTERM')
   }
 
@@ -4497,6 +4500,11 @@ function resetRobinConnection() {
 // startHermes() spawns fresh instead of racing the dying one. Shared by the
 // connection-config and profile switch flows.
 async function teardownPrimaryBackendAndWait() {
+  if (primaryTeardownPromise) {
+    await primaryTeardownPromise
+    return
+  }
+
   // Capture the reference before resetRobinConnection() nulls hermesProcess.
   const dying = hermesProcess && !hermesProcess.killed ? hermesProcess : null
   resetRobinConnection()
@@ -4505,7 +4513,7 @@ async function teardownPrimaryBackendAndWait() {
     return
   }
 
-  await new Promise(resolve => {
+  primaryTeardownPromise = new Promise(resolve => {
     const timer = setTimeout(() => {
       try {
         dying.kill('SIGKILL')
@@ -4518,7 +4526,11 @@ async function teardownPrimaryBackendAndWait() {
       clearTimeout(timer)
       resolve()
     })
+  }).finally(() => {
+    primaryTeardownPromise = null
   })
+
+  await primaryTeardownPromise
 }
 
 // The profile the primary (window) backend runs as. readActiveDesktopProfile()
@@ -4719,6 +4731,9 @@ async function startHermes() {
   if (bootstrapFailure) {
     throw bootstrapFailure
   }
+  if (primaryTeardownPromise) {
+    await primaryTeardownPromise
+  }
   if (connectionPromise) return connectionPromise
 
   connectionPromise = (async () => {
@@ -4769,7 +4784,7 @@ async function startHermes() {
     await advanceBootProgress('backend.spawn', `Starting Emmy backend via ${backend.label}`, 84)
     rememberLog(`Starting Emmy backend via ${backend.label}`)
 
-    hermesProcess = spawn(backend.command, backend.args, {
+    const spawnedChild = spawn(backend.command, backend.args, {
       cwd: hermesCwd,
       env: {
         ...process.env,
@@ -4789,16 +4804,24 @@ async function startHermes() {
       shell: backend.shell,
       stdio: ['ignore', 'pipe', 'pipe']
     })
+    hermesProcess = spawnedChild
 
-    hermesProcess.stdout.on('data', rememberLog)
-    hermesProcess.stderr.on('data', rememberLog)
+    spawnedChild.stdout.on('data', rememberLog)
+    spawnedChild.stderr.on('data', rememberLog)
     let backendReady = false
     let rejectBackendStart = null
     const backendStartFailed = new Promise((_resolve, reject) => {
       rejectBackendStart = reject
     })
-    hermesProcess.once('error', error => {
+    spawnedChild.once('error', error => {
       rememberLog(`Emmy backend failed to start: ${error.message}`)
+      if (hermesProcess === spawnedChild) {
+        hermesProcess = null
+        connectionPromise = null
+      }
+      if (spawnedChild._intentionalTeardown) {
+        return
+      }
       updateBootProgress(
         {
           error: error.message,
@@ -4808,15 +4831,18 @@ async function startHermes() {
         },
         { allowDecrease: true }
       )
-      hermesProcess = null
-      connectionPromise = null
       sendBackendExit({ code: null, signal: null, error: error.message })
       rejectBackendStart?.(error)
     })
-    hermesProcess.once('exit', (code, signal) => {
+    spawnedChild.once('exit', (code, signal) => {
       rememberLog(`Emmy backend exited (${signal || code})`)
-      hermesProcess = null
-      connectionPromise = null
+      if (hermesProcess === spawnedChild) {
+        hermesProcess = null
+        connectionPromise = null
+      }
+      if (spawnedChild._intentionalTeardown) {
+        return
+      }
       sendBackendExit({ code, signal })
       if (!backendReady) {
         const message = `Emmy backend exited before it became ready (${signal || code}).`

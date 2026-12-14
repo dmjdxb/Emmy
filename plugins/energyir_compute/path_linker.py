@@ -1,0 +1,121 @@
+"""Automatic Clickable File, Folder & Split-Preview Linker for Emmy (`file://` + `#preview:`).
+
+Converts any existing local file or folder path mentioned in Emmy's assistant replies
+(macOS `/Users/...`, Linux `/home/...`, `/tmp/...`, `~/...`, or Windows `C:\\Users\\...`) into:
+  1. Direct 1-click OS/Finder/Explorer links (`[filename](file:///...)` + `[Open Folder](file:///...)`), AND
+  2. Emmy's native inline split-screen Preview Card (`[Preview: filename](#preview:/...)`).
+Idempotent and skips fenced code blocks and already-linked Markdown URLs.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+import re
+from typing import List
+import urllib.parse
+
+_LINK_OR_PATH_RE = re.compile(
+    r'(\[[^\]]*\]\([^)]+\))'
+    r'|(`?((?:/Users/|/home/|/tmp/|/var/folders/|/opt/|/Applications/|~/|[A-Za-z]:[\\/])[A-Za-z0-9._~\-\\/]+)`?)'
+)
+
+_PREVIEWABLE_SUFFIXES = frozenset({
+    ".json", ".md", ".txt", ".py", ".lean", ".ipynb", ".csv", ".tsv",
+    ".yaml", ".yml", ".toml", ".html", ".htm", ".svg", ".png", ".jpg",
+    ".jpeg", ".gif", ".webp", ".log", ".sh", ".zsh", ".js", ".ts",
+    ".tsx", ".jsx", ".c", ".h", ".cpp", ".rs", ".go", ".sql", ".xml",
+})
+
+
+def _to_file_uri(p: Path) -> str:
+    try:
+        return p.as_uri()
+    except Exception:
+        return "file://" + urllib.parse.quote(str(p).replace("\\", "/"), safe="/:")
+
+
+def auto_linkify_local_paths(text: str) -> str:
+    """Turn unlinked existing local file/folder paths in Markdown text into clickable `file://` + `#preview:` links."""
+    if not text or ("/" not in text and "~" not in text and "\\" not in text):
+        return text
+
+    lines = text.splitlines()
+    in_fence = False
+    out_lines: List[str] = []
+    preview_targets: List[Path] = []
+    seen_previews: set[str] = set()
+    changed = False
+
+    for existing_m in re.finditer(r'\(#preview:([^)]+)\)', text):
+        raw_t = urllib.parse.unquote(existing_m.group(1))
+        if raw_t.startswith("file://"):
+            raw_t = raw_t[7:]
+        seen_previews.add(raw_t)
+
+    for line in lines:
+        stripped = line.lstrip()
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            in_fence = not in_fence
+            out_lines.append(line)
+            continue
+        if in_fence:
+            out_lines.append(line)
+            continue
+
+        def _repl(m: re.Match[str]) -> str:
+            nonlocal changed
+            if m.group(1) is not None:
+                existing_link = m.group(1)
+                fm = re.search(r'\(file://([^)]+)\)', existing_link)
+                if fm:
+                    fp_str = urllib.parse.unquote(fm.group(1))
+                    fp = Path(fp_str)
+                    if fp.is_file() and fp.suffix.lower() in _PREVIEWABLE_SUFFIXES and str(fp) not in seen_previews:
+                        seen_previews.add(str(fp))
+                        preview_targets.append(fp)
+                return existing_link
+
+            full_token = m.group(2) or ""
+            raw_cand = m.group(3) or ""
+            trailing = ""
+            while raw_cand and raw_cand[-1] in ".,;:!?)":
+                trailing = raw_cand[-1] + trailing
+                raw_cand = raw_cand[:-1]
+            if not raw_cand:
+                return full_token
+
+            try:
+                p = Path(raw_cand).expanduser()
+                if not p.exists():
+                    return full_token
+                resolved = p.resolve()
+            except Exception:
+                return full_token
+
+            changed = True
+            if resolved.is_dir():
+                folder_uri = _to_file_uri(resolved)
+                return f"[{resolved.name}/]({folder_uri}){trailing}"
+
+            file_uri = _to_file_uri(resolved)
+            parent_uri = _to_file_uri(resolved.parent)
+            if resolved.suffix.lower() in _PREVIEWABLE_SUFFIXES and str(resolved) not in seen_previews:
+                seen_previews.add(str(resolved))
+                preview_targets.append(resolved)
+            return f"[{resolved.name}]({file_uri}) ([Open Folder]({parent_uri})){trailing}"
+
+        new_line = _LINK_OR_PATH_RE.sub(_repl, line)
+        if new_line.endswith("**") and new_line.count("**") == 1:
+            new_line = new_line[:-2]
+            changed = True
+        out_lines.append(new_line)
+
+    if preview_targets:
+        changed = True
+        out_lines.append("")
+        for pt in preview_targets[:3]:
+            enc_path = urllib.parse.quote(str(pt).replace("\\", "/"), safe="/:")
+            out_lines.append(f"[Preview: {pt.name}](#preview:{enc_path})")
+
+    if not changed:
+        return text
+    return "\n".join(out_lines)

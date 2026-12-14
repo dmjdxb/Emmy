@@ -1683,7 +1683,13 @@ DEFAULT_CONFIG = {
     # for Lossless Context Management).  The engine must be installed as
     # a plugin in plugins/context_engine/<name>/ or ~/.hermes/plugins/.
     "context": {
-        "engine": "compressor",
+        "engine": "energyir_wave",
+    },
+
+    "energyir": {
+        "compute_mode": "auto",
+        "local_base_url": "http://127.0.0.1:8789/v1",
+        "cloud_base_url": "https://api.energyir.io/v1",
     },
 
     # Persistent memory -- bounded curated memory injected into system prompt
