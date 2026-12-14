@@ -178,57 +178,263 @@ def _detect_challenge_gate(status_code: int, html_text: str, headers: httpx.Head
     return None
 
 
+_SPAM_HOSTS = frozenset({"grokipedia.com", "www.grokipedia.com"})
+_CJK_NOISE_HOSTS = frozenset(
+    {"baidu.com", "zhihu.com", "csdn.net", "bilibili.com", "163.com", "sohu.com", "qq.com", "weibo.com", "sina.com.cn"}
+)
+_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+
+# Scientific publishers, university presses & major research outlets -> targeted domains + Crossref publisher filter
+_PUBLISHER_TARGETS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...], Optional[str]], ...] = (
+    (
+        ("mit press", "mitpress"),
+        ("mitpress.mit.edu", "direct.mit.edu", "mitpressbookstore.mit.edu", "thereader.mitpress.mit.edu", "technologyreview.com"),
+        "MIT Press",
+    ),
+    (
+        ("mit technology review", "tech review"),
+        ("technologyreview.com", "news.mit.edu"),
+        None,
+    ),
+    (
+        ("mit news", "mit math"),
+        ("news.mit.edu", "math.mit.edu", "mit.edu"),
+        None,
+    ),
+    (("nature",), ("nature.com",), "Springer Science and Business Media LLC"),
+    (("physical review", "phys rev", "aps "), ("journals.aps.org", "physics.aps.org"), "American Physical Society (APS)"),
+    (("ieee",), ("ieeexplore.ieee.org", "spectrum.ieee.org"), "Institute of Electrical and Electronics Engineers (IEEE)"),
+    (("springer",), ("link.springer.com",), "Springer"),
+    (("cambridge university press", "cambridge press"), ("cambridge.org",), "Cambridge University Press"),
+    (("oxford university press", "oxford press"), ("academic.oup.com", "global.oup.com"), "Oxford University Press (OUP)"),
+    (("princeton university press", "princeton press"), ("press.princeton.edu",), "Princeton University Press"),
+    (("harvard university press", "harvard press"), ("hup.harvard.edu",), "Harvard University Press"),
+    (("stanford university press", "stanford press"), ("sup.org",), "Stanford University Press"),
+    (("quanta", "quanta magazine"), ("quantamagazine.org",), None),
+    (("sciencedirect", "elsevier"), ("sciencedirect.com",), "Elsevier BV"),
+    (("acm ",), ("dl.acm.org",), "Association for Computing Machinery (ACM)"),
+)
+
+
+def _is_valid_result_for_query(url: str, title: str, snippet: str, query: str) -> bool:
+    """Filter out relative redirect stubs (/go/v1/...), wiki clones, and unrequested CJK spam."""
+    u = (url or "").strip()
+    if not u.startswith(("http://", "https://")):
+        return False
+    try:
+        host = (urlparse(u).netloc or "").lower()
+    except Exception:
+        return False
+    if not host or host in _SPAM_HOSTS:
+        return False
+
+    query_has_cjk = bool(_CJK_RE.search(query or ""))
+    if not query_has_cjk:
+        if any(host == h or host.endswith("." + h) for h in _CJK_NOISE_HOSTS):
+            return False
+        combined = f"{title} {snippet}"
+        if combined:
+            cjk_cnt = len(_CJK_RE.findall(combined))
+            if cjk_cnt >= 4 and (cjk_cnt / max(1, len(combined))) > 0.12:
+                return False
+    return True
+
+
+def _detect_publisher_directive(query: str) -> Tuple[Optional[Tuple[str, ...]], Optional[str], str]:
+    """Detect explicit publisher/outlet names in *query* and extract the core topic words."""
+    q_low = f" {(query or '').lower()} "
+    for triggers, domains, crossref_pub in _PUBLISHER_TARGETS:
+        for trig in triggers:
+            if trig in q_low:
+                core = re.sub(re.escape(trig.strip()), " ", query, flags=re.IGNORECASE)
+                core = re.sub(r"\b(search|find|from|on|in|by|at|the|press|publications?|papers?|books?)\b", " ", core, flags=re.IGNORECASE)
+                core_no_year = re.sub(r"\b202[0-9]\b", " ", core)
+                cleaned_core = re.sub(r"\s+", " ", core_no_year).strip() or re.sub(r"\s+", " ", core).strip() or query
+                return domains, crossref_pub, cleaned_core
+    return None, None, query
+
+
+def _ddgs_text_multi_engine(client: Any, query: str, max_results: int) -> List[Dict[str, str]]:
+    """Query DDGS text search with region='us-en', preferring clean full-URL engines (`yahoo` -> `bing` -> `auto`)."""
+    out: List[Dict[str, str]] = []
+    for backend_name in ("yahoo", "bing", "auto"):
+        try:
+            kwargs: Dict[str, Any] = {"region": "us-en", "max_results": max_results}
+            if backend_name != "auto":
+                kwargs["backend"] = backend_name
+            raw_hits = client.text(query, **kwargs)
+        except TypeError:
+            # Older/mocked DDGS signature in unit tests that doesn't accept region/backend
+            try:
+                raw_hits = client.text(query, max_results=max_results)
+            except Exception:
+                raw_hits = []
+        except Exception:
+            raw_hits = []
+
+        for hit in raw_hits or []:
+            url = str(hit.get("href") or hit.get("url") or "").strip()
+            title = str(hit.get("title") or "").strip()
+            # Clean Yahoo sidebar title concatenation ("...TitleVideosRelated...")
+            if "Videos" in title and len(title) > 90:
+                title = title.split("Videos", 1)[0].strip()
+            if len(title) > 140 and "..." in title:
+                title = title.split("...", 1)[0].strip() + "..."
+            body = str(hit.get("body") or "").strip()
+            if _is_valid_result_for_query(url, title, body, query):
+                out.append({"title": title, "url": url, "description": body})
+        if out:
+            break
+    return out
+
+
+def _crossref_and_openalex_search(
+    query: str,
+    max_results: int = 5,
+    publisher_filter: Optional[str] = None,
+    core_topic: Optional[str] = None,
+) -> List[Dict[str, str]]:
+    """Query Crossref Works API + OpenAlex Works API for peer-reviewed books, monographs, and journal DOIs."""
+    hits: List[Dict[str, str]] = []
+    topic_q = (core_topic or query or "").strip()
+    if not topic_q:
+        return hits
+
+    # 1. Crossref official REST API (supports exact publisher-name filtering, e.g. 'MIT Press')
+    try:
+        cr_params: Dict[str, Any] = {"query": topic_q, "rows": max(3, min(max_results, 6))}
+        if publisher_filter:
+            cr_params["query.publisher-name"] = publisher_filter
+        resp = httpx.get(
+            "https://api.crossref.org/works",
+            params=cr_params,
+            headers={"User-Agent": _WIKIPEDIA_UA},
+            timeout=6.5,
+        )
+        if resp.status_code == 200:
+            items = (resp.json().get("message") or {}).get("items") or []
+            for it in items:
+                pub = str(it.get("publisher") or "").strip()
+                if publisher_filter and publisher_filter.lower() not in pub.lower():
+                    continue
+                titles = it.get("title") or []
+                title = _strip_html_tags(str(titles[0] if titles else "")).strip()
+                doi = str(it.get("DOI") or "").strip()
+                url = str(it.get("URL") or (f"https://doi.org/{doi}" if doi else "")).strip()
+                if not title or not _is_valid_result_for_query(url, title, pub, query):
+                    continue
+                yr = ""
+                for dkey in ("published-print", "published-online", "issued", "created"):
+                    parts = ((it.get(dkey) or {}).get("date-parts") or [[]])[0]
+                    if parts:
+                        yr = str(parts[0])
+                        break
+                authors = []
+                for a in (it.get("author") or [])[:4]:
+                    nm = " ".join(p for p in (a.get("given"), a.get("family")) if p).strip()
+                    if nm:
+                        authors.append(nm)
+                container = ((it.get("container-title") or [""])[0] or "").strip()
+                abstr = _strip_html_tags(str(it.get("abstract") or ""))[:280]
+                meta_bits = [b for b in (pub, container, yr, ", ".join(authors)) if b]
+                desc = f"[{' · '.join(meta_bits)}] {abstr}".strip()
+                hits.append({"title": f"{title} ({pub})" if pub and pub not in title else title, "url": url, "description": desc})
+    except Exception as exc:
+        logger.debug("energyir-free Crossref search error: %s", exc)
+
+    # 2. OpenAlex scholarly search (250M+ works, books & preprints, zero API key)
+    if not publisher_filter or len(hits) < 2:
+        try:
+            oa_q = f"{publisher_filter} {topic_q}".strip() if publisher_filter else query
+            resp_oa = httpx.get(
+                "https://api.openalex.org/works",
+                params={"search": oa_q, "per-page": min(max_results, 4)},
+                headers={"User-Agent": _WIKIPEDIA_UA},
+                timeout=6.5,
+            )
+            if resp_oa.status_code == 200:
+                for it in resp_oa.json().get("results") or []:
+                    title = _strip_html_tags(str(it.get("display_name") or it.get("title") or "")).strip()
+                    loc = it.get("primary_location") or {}
+                    src = loc.get("source") or {}
+                    venue = str(src.get("display_name") or src.get("host_organization_name") or "").strip()
+                    url = str(loc.get("landing_page_url") or it.get("doi") or "").strip()
+                    if not title or not _is_valid_result_for_query(url, title, venue, query):
+                        continue
+                    yr = str(it.get("publication_year") or "").strip()
+                    cited = it.get("cited_by_count")
+                    auths = [
+                        str((au.get("author") or {}).get("display_name") or "").strip()
+                        for au in (it.get("authorships") or [])[:4]
+                    ]
+                    auth_s = ", ".join(a for a in auths if a)
+                    meta_bits = [b for b in (venue or "OpenAlex", yr, auth_s, f"{cited} citations" if cited else "") if b]
+                    hits.append({"title": title, "url": url, "description": f"[{' · '.join(meta_bits)}]"})
+        except Exception as exc:
+            logger.debug("energyir-free OpenAlex search error: %s", exc)
+
+    return hits
+
+
 def _ddgs_web_and_news_search(query: str, max_results: int) -> Tuple[List[Dict[str, str]], List[Dict[str, str]]]:
-    """Run DuckDuckGo Web + News search via ``ddgs`` (or httpx Lite fallback if absent)."""
+    """Run US-English multi-engine Web + Publisher-Targeted + News search via ``ddgs``."""
     web_hits: List[Dict[str, str]] = []
     news_hits: List[Dict[str, str]] = []
+    pub_domains, _pub_name, core_topic = _detect_publisher_directive(query)
+
     try:
         from ddgs import DDGS  # type: ignore
 
         with DDGS() as client:
-            try:
-                for hit in client.text(query, max_results=max_results):
-                    url = str(hit.get("href") or hit.get("url") or "").strip()
-                    if url:
-                        web_hits.append(
-                            {
-                                "title": str(hit.get("title") or "").strip(),
-                                "url": url,
-                                "description": str(hit.get("body") or "").strip(),
-                            }
-                        )
-            except Exception as exc:
-                logger.debug("energyir-free ddgs.text error: %s", exc)
+            # If user directed a specific publisher/press (e.g., "MIT Press"), run un-parenthesized site queries!
+            if pub_domains:
+                for dom in pub_domains[:3]:
+                    web_hits.extend(_ddgs_text_multi_engine(client, f"site:{dom} {core_topic}", max(3, max_results // 2)))
+                if len(pub_domains) > 4:
+                    web_hits.extend(_ddgs_text_multi_engine(client, f"site:{pub_domains[4]} {core_topic}", 3))
+                web_hits.extend(
+                    _ddgs_text_multi_engine(client, f'"{_pub_name or pub_domains[0]}" "{core_topic}"', max(3, max_results // 2))
+                )
+
+            main_hits = _ddgs_text_multi_engine(client, query, max_results)
+            web_hits.extend(main_hits)
+
+            # If a trailing year (e.g. "2026") over-constrained web results, also fetch undated query
+            if len(web_hits) < 3 and re.search(r"\b202[4-9]\b", query):
+                relaxed_q = re.sub(r"\b202[4-9]\b", "", query).strip()
+                if relaxed_q:
+                    web_hits.extend(_ddgs_text_multi_engine(client, relaxed_q, max_results))
 
             try:
-                for hit in client.news(query, max_results=min(max_results, 6)):
+                try:
+                    raw_news = client.news(query, region="us-en", max_results=min(max_results, 6))
+                except TypeError:
+                    raw_news = client.news(query, max_results=min(max_results, 6))
+                for hit in raw_news or []:
                     url = str(hit.get("url") or hit.get("href") or "").strip()
-                    if url:
+                    title = str(hit.get("title") or "").strip()
+                    body = str(hit.get("body") or "").strip()
+                    if _is_valid_result_for_query(url, title, body, query):
                         src = str(hit.get("source") or "").strip()
                         dt = str(hit.get("date") or "").strip()
                         prefix = " · ".join(p for p in (src, dt) if p)
-                        body = str(hit.get("body") or "").strip()
                         desc = f"[{prefix}] {body}".strip() if prefix else body
-                        news_hits.append(
-                            {
-                                "title": str(hit.get("title") or "").strip(),
-                                "url": url,
-                                "description": desc,
-                            }
-                        )
+                        news_hits.append({"title": title, "url": url, "description": desc})
             except Exception as exc:
                 logger.debug("energyir-free ddgs.news error: %s", exc)
-        return web_hits, news_hits
+
+        if web_hits or news_hits:
+            return web_hits, news_hits
     except ImportError:
         pass
     except Exception as exc:
         logger.debug("energyir-free DDGS init error: %s", exc)
 
-    # Pure-httpx fallback when ddgs package is not installed
+    # Pure-httpx fallback when ddgs package is not installed or returned 0 hits
     try:
         resp = httpx.post(
             "https://lite.duckduckgo.com/lite/",
-            data={"q": query},
+            data={"q": query, "kl": "us-en"},
             headers={"User-Agent": _BROWSER_UA},
             timeout=10.0,
         )
@@ -239,7 +445,7 @@ def _ddgs_web_and_news_search(query: str, max_results: int) -> Tuple[List[Dict[s
                 flags=re.IGNORECASE | re.DOTALL,
             ):
                 href, raw_title = unescape(match.group(1)), _strip_html_tags(match.group(2))
-                if href and raw_title:
+                if _is_valid_result_for_query(href, raw_title, "", query):
                     web_hits.append({"title": raw_title, "url": href, "description": ""})
                     if len(web_hits) >= max_results:
                         break
@@ -408,12 +614,21 @@ class EnergyIRFreeWebSearchProvider(WebSearchProvider):
 
         safe_limit = min(max(int(limit or 5), 1), 50)
         fetch_k = max(safe_limit, 8)
+        pub_domains, crossref_pub, core_topic = _detect_publisher_directive(clean_query)
 
-        with ThreadPoolExecutor(max_workers=2) as pool:
+        with ThreadPoolExecutor(max_workers=3) as pool:
             fut_ddg = pool.submit(_ddgs_web_and_news_search, clean_query, fetch_k)
-            fut_wiki = pool.submit(_wikipedia_search, clean_query, min(fetch_k, 5))
+            fut_wiki = pool.submit(_wikipedia_search, core_topic if pub_domains else clean_query, min(fetch_k, 5))
+            fut_scholar = pool.submit(
+                _crossref_and_openalex_search,
+                clean_query,
+                min(fetch_k, 5),
+                crossref_pub,
+                core_topic,
+            )
             web_hits, news_hits = fut_ddg.result()
             wiki_hits, suggestion = fut_wiki.result()
+            scholar_hits = fut_scholar.result()
 
         # Automatic typo recovery: if Wikipedia returned a spelling suggestion (e.g.,
         # "rihmann hypothesis" -> "riemann hypothesis") and initial hits are sparse or
@@ -451,18 +666,24 @@ class EnergyIRFreeWebSearchProvider(WebSearchProvider):
                 }
             )
 
-        # Seed top authoritative Wikipedia match + top web + top news first, then drain remaining
+        # Seed top authoritative matches first (prioritizing publisher/DOI matches when directed), then interleave
+        if pub_domains and scholar_hits:
+            _push(scholar_hits[0])
         if web_hits:
             _push(web_hits[0])
+        if scholar_hits and not pub_domains:
+            _push(scholar_hits[0])
         if wiki_hits:
             _push(wiki_hits[0])
         if news_hits:
             _push(news_hits[0])
 
-        max_len = max(len(web_hits), len(wiki_hits), len(news_hits))
+        max_len = max(len(web_hits), len(scholar_hits), len(wiki_hits), len(news_hits), 1)
         for idx in range(1, max_len):
             if idx < len(web_hits):
                 _push(web_hits[idx])
+            if idx < len(scholar_hits):
+                _push(scholar_hits[idx])
             if idx < len(news_hits):
                 _push(news_hits[idx])
             if idx < len(wiki_hits):

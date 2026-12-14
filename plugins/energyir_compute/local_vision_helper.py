@@ -22,7 +22,24 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from typing import Any, Dict, List, Optional, Tuple
+
+_RAPIDOCR_LOCK = threading.Lock()
+_RAPIDOCR_ENGINE: Any = None
+
+
+def _get_rapidocr_engine() -> Any:
+    """Return a cached singleton RapidOCR engine (~35 ms CPU inference per call after warmup)."""
+    global _RAPIDOCR_ENGINE
+    if _RAPIDOCR_ENGINE is not None:
+        return _RAPIDOCR_ENGINE
+    with _RAPIDOCR_LOCK:
+        if _RAPIDOCR_ENGINE is None:
+            from rapidocr_onnxruntime import RapidOCR  # type: ignore
+
+            _RAPIDOCR_ENGINE = RapidOCR()
+    return _RAPIDOCR_ENGINE
 
 
 def _dominant_hex_colors(img: Any, max_colors: int = 5) -> List[str]:
@@ -159,12 +176,10 @@ def _windows_winrt_ocr(image_path: Path) -> List[str]:
     return []
 
 
-def _portable_ocr_fallback(image_path: Path) -> List[str]:
-    """Run RapidOCR (ONNX Runtime) or Tesseract CLI on Linux / Windows / macOS fallback."""
+def _portable_ocr_fallback(image_path: Path) -> Tuple[List[str], str]:
+    """Run bundled RapidOCR (ONNX Runtime CPU) or Tesseract CLI across Windows, Linux, and macOS."""
     try:
-        from rapidocr_onnxruntime import RapidOCR  # type: ignore
-
-        engine = RapidOCR()
+        engine = _get_rapidocr_engine()
         result, _ = engine(str(image_path))
         if result:
             boxes: List[Tuple[float, float, str]] = []
@@ -176,7 +191,7 @@ def _portable_ocr_fallback(image_path: Path) -> List[str]:
                 x_left = min(float(pt[0]) for pt in pts)
                 boxes.append((y_top, x_left, txt))
             boxes.sort(key=lambda item: (round(item[0] / 18.0), item[1]))
-            return [b[2] for b in boxes]
+            return [b[2] for b in boxes], "rapidocr_onnxruntime_cpu"
     except Exception:
         pass
 
@@ -190,27 +205,118 @@ def _portable_ocr_fallback(image_path: Path) -> List[str]:
                 timeout=15,
             )
             if proc.returncode == 0 and proc.stdout:
-                return [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
+                return [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()], "tesseract_cli"
         except Exception:
             pass
-    return []
+    return [], ""
 
 
 def _extract_ocr_and_tags_cross_platform(image_path: Path) -> Tuple[List[str], List[str], str]:
-    """Dispatch to native OS OCR engine: Apple Vision (macOS) -> WinRT OCR (Windows) -> RapidOCR/Tesseract."""
+    """Dispatch to native OS OCR engine: Apple Vision (macOS) -> RapidOCR ONNX / WinRT OCR (Windows/Linux)."""
     if sys.platform == "darwin":
         lines, tags = _apple_vision_ocr_and_tags(image_path)
         if lines or tags:
             return lines, tags, "apple_vision_neural_engine"
-    elif sys.platform == "win32":
+
+    fallback_lines, fb_engine = _portable_ocr_fallback(image_path)
+    if fallback_lines:
+        return fallback_lines, [], fb_engine
+
+    if sys.platform == "win32":
         lines = _windows_winrt_ocr(image_path)
         if lines:
             return lines, [], "windows_media_ocr_winrt"
 
-    fallback_lines = _portable_ocr_fallback(image_path)
-    if fallback_lines:
-        return fallback_lines, [], "portable_ocr_engine"
     return [], [], "pillow_geometry_palette"
+
+
+def audit_visual_image(image_path: Path) -> Dict[str, Any]:
+    """Perform closed-loop visual quality inspection (border clipping, contrast, whitespace, readability)."""
+    p = Path(image_path).expanduser().resolve()
+    if not p.is_file():
+        return {"ok": False, "error": f"Image not found: {p}"}
+    try:
+        from PIL import Image, ImageStat  # type: ignore
+
+        with Image.open(p) as im:
+            rgb = im.convert("RGB")
+            w, h = rgb.size
+            gray = rgb.convert("L")
+            stat = ImageStat.Stat(gray)
+            mean_lum = float(stat.mean[0])
+            std_lum = float(stat.stddev[0])
+            min_lum, max_lum = gray.getextrema()
+            # Luminance contrast between foreground ink (0.2% tail) and background canvas (99.8% tail)
+            hist = gray.histogram()
+            total_px = max(1, w * h)
+            acc = 0
+            p_dark, p_bright = min_lum, max_lum
+            for idx_h, cnt in enumerate(hist):
+                acc += cnt
+                if acc >= max(1, int(0.002 * total_px)):
+                    p_dark = idx_h
+                    break
+            acc = 0
+            for idx_h in range(255, -1, -1):
+                acc += hist[idx_h]
+                if acc >= max(1, int(0.002 * total_px)):
+                    p_bright = idx_h
+                    break
+
+            def _rel_lum(v: float) -> float:
+                s = v / 255.0
+                return s / 12.92 if s <= 0.03928 else ((s + 0.055) / 1.055) ** 2.4
+
+            l_hi, l_lo = _rel_lum(max(p_bright, p_dark)), _rel_lum(min(p_bright, p_dark))
+            contrast_ratio = round((l_hi + 0.05) / (l_lo + 0.05), 2)
+
+            # Edge border clipping check: compare outer 3px strip ink density against background corner luminance
+            corners = [
+                gray.getpixel((1, 1)),
+                gray.getpixel((max(0, w - 2), 1)),
+                gray.getpixel((1, max(0, h - 2))),
+                gray.getpixel((max(0, w - 2), max(0, h - 2))),
+            ]
+            bg_lum = sorted(corners)[len(corners) // 2]
+            band = max(2, min(4, min(w, h) // 150))
+
+            def _strip_ink_fraction(box: Tuple[int, int, int, int]) -> float:
+                crop = gray.crop(box)
+                px = list(crop.getdata())
+                if not px:
+                    return 0.0
+                ink = sum(1 for val in px if abs(int(val) - int(bg_lum)) > 38)
+                return ink / len(px)
+
+            edge_ink = {
+                "top": round(_strip_ink_fraction((0, 0, w, band)), 4),
+                "bottom": round(_strip_ink_fraction((0, max(0, h - band), w, h)), 4),
+                "left": round(_strip_ink_fraction((0, 0, band, h)), 4),
+                "right": round(_strip_ink_fraction((max(0, w - band), 0, w, h)), 4),
+            }
+            # Significant ink (>12% of border strip) indicates clipped text or legend touching frame edge
+            clipped_edges = [side for side, frac in edge_ink.items() if frac > 0.12]
+            issues: List[str] = []
+            if clipped_edges:
+                issues.append(f"border_clipping:{','.join(clipped_edges)}")
+            if std_lum < 6.0:
+                issues.append("near_blank_canvas")
+            elif contrast_ratio < 2.2:
+                issues.append(f"low_contrast:{contrast_ratio}")
+
+            return {
+                "ok": len(issues) == 0,
+                "width": w,
+                "height": h,
+                "mean_luminance": round(mean_lum, 1),
+                "std_luminance": round(std_lum, 1),
+                "contrast_ratio": contrast_ratio,
+                "edge_ink": edge_ink,
+                "clipped_edges": clipped_edges,
+                "issues": issues,
+            }
+    except Exception as exc:
+        return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
 
 
 def inspect_image_locally(image_path: Path, question: str = "") -> Dict[str, Any]:

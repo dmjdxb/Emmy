@@ -3529,7 +3529,7 @@ class WhatsAppPairRequest(BaseModel):
 
 
 _whatsapp_pair_lock = threading.RLock()
-_whatsapp_auto_gateway_started = False
+_whatsapp_last_auto_gateway_ts: float = 0.0
 
 
 def _query_whatsapp_bridge_qr(port: int = 3000) -> dict[str, Any] | None:
@@ -3548,7 +3548,7 @@ def _query_whatsapp_bridge_qr(port: int = 3000) -> dict[str, Any] | None:
 
 
 def _build_whatsapp_pair_status(*, auto_start_gateway: bool = False) -> dict[str, Any]:
-    global _whatsapp_auto_gateway_started
+    global _whatsapp_last_auto_gateway_ts
     from gateway.platforms.whatsapp import resolve_whatsapp_session_dir
 
     session_dir = resolve_whatsapp_session_dir()
@@ -3557,6 +3557,11 @@ def _build_whatsapp_pair_status(*, auto_start_gateway: bool = False) -> dict[str
     connected = bool(bridge.get("connected"))
     status = str(bridge.get("status") or ("paired" if paired else "idle"))
     gateway_running = get_running_pid() is not None
+    runtime = read_runtime_status() or {}
+    wa_runtime = (runtime.get("platforms") or {}).get("whatsapp") or {}
+    has_fatal_error = wa_runtime.get("state") in {"fatal", "startup_failed"} and bool(
+        wa_runtime.get("error_code")
+    )
     env_on_disk = load_env()
     mode = str(
         bridge.get("mode")
@@ -3566,19 +3571,23 @@ def _build_whatsapp_pair_status(*, auto_start_gateway: bool = False) -> dict[str
     )
 
     gateway_auto_triggered = False
-    if auto_start_gateway and (connected or paired) and not gateway_running:
+    now_mono = time.monotonic()
+    if (
+        auto_start_gateway
+        and (connected or paired)
+        and not gateway_running
+        and not has_fatal_error
+    ):
         with _whatsapp_pair_lock:
-            if not _whatsapp_auto_gateway_started:
+            if (now_mono - _whatsapp_last_auto_gateway_ts) >= 120.0:
                 try:
                     _write_platform_enabled("whatsapp", True)
                     save_env_value("WHATSAPP_ENABLED", "true")
                     _spawn_hermes_action(["gateway", "start"], "gateway-start")
-                    _whatsapp_auto_gateway_started = True
+                    _whatsapp_last_auto_gateway_ts = now_mono
                     gateway_auto_triggered = True
                 except Exception:
                     _log.exception("Failed auto-starting messaging gateway after WhatsApp pairing")
-    elif gateway_running:
-        _whatsapp_auto_gateway_started = False
 
     return {
         "ok": True,
@@ -3596,7 +3605,8 @@ def _build_whatsapp_pair_status(*, auto_start_gateway: bool = False) -> dict[str
 
 
 def _start_whatsapp_pairing_sync(mode: Optional[str], reset: bool) -> dict[str, Any]:
-    global _whatsapp_auto_gateway_started
+    global _whatsapp_last_auto_gateway_ts
+    import shutil
     from gateway.platforms.whatsapp import (
         _extra_node_search_dirs,
         _kill_port_process,
@@ -3604,6 +3614,7 @@ def _start_whatsapp_pairing_sync(mode: Optional[str], reset: bool) -> dict[str, 
         _write_bridge_pidfile,
         resolve_node_bin,
         resolve_npm_bin,
+        resolve_whatsapp_bridge_dir,
         resolve_whatsapp_session_dir,
     )
 
@@ -3614,7 +3625,7 @@ def _start_whatsapp_pairing_sync(mode: Optional[str], reset: bool) -> dict[str, 
             detail="Node.js is required for WhatsApp pairing. Install Node.js (https://nodejs.org) and try again.",
         )
 
-    bridge_dir = PROJECT_ROOT / "scripts" / "whatsapp-bridge"
+    bridge_dir = resolve_whatsapp_bridge_dir()
     bridge_script = bridge_dir / "bridge.js"
     if not bridge_script.exists():
         raise HTTPException(
@@ -3667,7 +3678,7 @@ def _start_whatsapp_pairing_sync(mode: Optional[str], reset: bool) -> dict[str, 
         _kill_stale_bridge_by_pidfile(session_dir)
         _kill_port_process(3000)
         shutil.rmtree(session_dir, ignore_errors=True)
-        _whatsapp_auto_gateway_started = False
+        _whatsapp_last_auto_gateway_ts = 0.0
 
     session_dir.mkdir(parents=True, exist_ok=True)
     existing = _query_whatsapp_bridge_qr(3000)
@@ -3731,7 +3742,8 @@ async def start_whatsapp_pair(body: Optional[WhatsAppPairRequest] = None):
 
 @app.delete("/api/messaging/whatsapp/pair")
 async def unlink_whatsapp_pair():
-    global _whatsapp_auto_gateway_started
+    global _whatsapp_last_auto_gateway_ts
+    import shutil
     from gateway.platforms.whatsapp import (
         _kill_port_process,
         _kill_stale_bridge_by_pidfile,
@@ -3739,13 +3751,13 @@ async def unlink_whatsapp_pair():
     )
 
     def _unlink_sync() -> dict[str, Any]:
-        global _whatsapp_auto_gateway_started
+        global _whatsapp_last_auto_gateway_ts
         session_dir = resolve_whatsapp_session_dir()
         _kill_stale_bridge_by_pidfile(session_dir)
         _kill_port_process(3000)
         shutil.rmtree(session_dir, ignore_errors=True)
         session_dir.mkdir(parents=True, exist_ok=True)
-        _whatsapp_auto_gateway_started = False
+        _whatsapp_last_auto_gateway_ts = 0.0
         return {"ok": True, "paired": False}
 
     return await asyncio.to_thread(_unlink_sync)

@@ -136,6 +136,11 @@ def get_active_provider() -> Optional[ImageGenProvider]:
     if fal is not None and _is_available_safe(fal):
         return fal
 
+    # 4. Fallback: always-on EnergyIR Scientific Cover & Concept Art synthesizer.
+    eir_vis = snapshot.get("energyir-visual")
+    if eir_vis is not None and _is_available_safe(eir_vis):
+        return eir_vis
+
     return None
 
 

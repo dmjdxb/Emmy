@@ -33,7 +33,8 @@ from __future__ import annotations
 import json
 import logging
 import re
-from typing import Set
+from pathlib import Path
+from typing import List, Set
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +43,19 @@ logger = logging.getLogger(__name__)
 # full-width digits / Unicode word chars can't sneak through.
 _SAFE_IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9@.+\-]+$")
 
-from hermes_constants import get_hermes_home
+from hermes_constants import get_hermes_dir, get_hermes_home
+
+
+def _candidate_whatsapp_session_dirs() -> List[Path]:
+    dirs: List[Path] = []
+    for cand in (
+        Path(get_hermes_dir("platforms/whatsapp/session", "whatsapp/session")),
+        get_hermes_home() / "platforms" / "whatsapp" / "session",
+        get_hermes_home() / "whatsapp" / "session",
+    ):
+        if cand not in dirs and cand.is_dir():
+            dirs.append(cand)
+    return dirs
 
 
 def normalize_whatsapp_identifier(value: str) -> str:
@@ -82,39 +95,53 @@ def expand_whatsapp_aliases(identifier: str) -> Set[str]:
     if not normalized:
         return set()
 
-    session_dir = get_hermes_home() / "whatsapp" / "session"
+    session_dirs = _candidate_whatsapp_session_dirs()
     resolved: Set[str] = set()
     queue = [normalized]
+
+    # Pre-load paired owner (me.id <-> me.lid) from creds.json when present.
+    owner_pair: Set[str] = set()
+    for sdir in session_dirs:
+        creds_path = sdir / "creds.json"
+        if creds_path.is_file():
+            try:
+                creds = json.loads(creds_path.read_text(encoding="utf-8"))
+                me = creds.get("me") if isinstance(creds, dict) else None
+                if isinstance(me, dict):
+                    me_id = normalize_whatsapp_identifier(me.get("id", ""))
+                    me_lid = normalize_whatsapp_identifier(me.get("lid", ""))
+                    if me_id and me_lid:
+                        owner_pair.update({me_id, me_lid})
+            except Exception:
+                pass
 
     while queue:
         current = queue.pop(0)
         if not current or current in resolved:
             continue
-        # Defense-in-depth: reject identifiers that could sneak path
-        # separators / traversal segments into the ``lid-mapping-{current}``
-        # filename below. The hardcoded ``lid-mapping-`` prefix already
-        # prevents escape via pathlib's component split (an attacker can't
-        # create ``lid-mapping-..`` as a real directory in session_dir), but
-        # this keeps the identifier space to the characters WhatsApp JIDs
-        # actually use and avoids depending on that filesystem-layout
-        # invariant.
         if not _SAFE_IDENTIFIER_RE.match(current):
             continue
 
         resolved.add(current)
-        for suffix in ("", "_reverse"):
-            mapping_path = session_dir / f"lid-mapping-{current}{suffix}.json"
-            if not mapping_path.exists():
-                continue
-            try:
-                mapped = normalize_whatsapp_identifier(
-                    json.loads(mapping_path.read_text(encoding="utf-8"))
-                )
-            except (OSError, json.JSONDecodeError) as exc:
-                logger.debug("whatsapp_identity: failed to read %s: %s", mapping_path, exc)
-                continue
-            if mapped and mapped not in resolved:
-                queue.append(mapped)
+        if current in owner_pair:
+            for peer in owner_pair:
+                if peer not in resolved:
+                    queue.append(peer)
+
+        for sdir in session_dirs:
+            for suffix in ("", "_reverse"):
+                mapping_path = sdir / f"lid-mapping-{current}{suffix}.json"
+                if not mapping_path.exists():
+                    continue
+                try:
+                    mapped = normalize_whatsapp_identifier(
+                        json.loads(mapping_path.read_text(encoding="utf-8"))
+                    )
+                except (OSError, json.JSONDecodeError) as exc:
+                    logger.debug("whatsapp_identity: failed to read %s: %s", mapping_path, exc)
+                    continue
+                if mapped and mapped not in resolved:
+                    queue.append(mapped)
 
     return resolved
 

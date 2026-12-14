@@ -22,6 +22,7 @@ for _dev_p in ("/Users/davidjohnson/code/EnergyIR-edb/src", "/Users/davidjohnson
     if Path(_dev_p).is_dir() and _dev_p not in sys.path:
         sys.path.insert(0, _dev_p)
 
+from citation_verifier import VERIFY_CITATIONS_SCHEMA, handle_verify_citations  # noqa: E402
 from frontier_tools_defs import FRONTIER_TOOL_SPECS, _always_available  # noqa: E402
 from local_engine_manager import (  # noqa: E402
     download_local_model_bundle,
@@ -31,6 +32,17 @@ from local_engine_manager import (  # noqa: E402
 )
 from office_artifact_tool import CREATE_DOCUMENT_SCHEMA, handle_create_document  # noqa: E402
 from path_linker import auto_linkify_local_paths  # noqa: E402
+from reproducibility_pack import CREATE_REPRODUCIBILITY_PACK_SCHEMA, handle_create_reproducibility_pack  # noqa: E402
+from scientific_figure_studio import CREATE_SCIENTIFIC_FIGURE_SCHEMA, handle_create_scientific_figure  # noqa: E402
+from scientific_paper_compiler import CREATE_SCIENTIFIC_PAPER_SCHEMA, handle_create_scientific_paper  # noqa: E402
+
+PUBLISHING_TOOL_SPECS = (
+    ("create_document", CREATE_DOCUMENT_SCHEMA, handle_create_document, "📊"),
+    ("create_scientific_figure", CREATE_SCIENTIFIC_FIGURE_SCHEMA, handle_create_scientific_figure, "📈"),
+    ("create_scientific_paper", CREATE_SCIENTIFIC_PAPER_SCHEMA, handle_create_scientific_paper, "📜"),
+    ("verify_citations", VERIFY_CITATIONS_SCHEMA, handle_verify_citations, "📚"),
+    ("create_reproducibility_pack", CREATE_REPRODUCIBILITY_PACK_SCHEMA, handle_create_reproducibility_pack, "📦"),
+)
 
 
 def _install_runtime_provider_hooks() -> None:
@@ -108,16 +120,22 @@ def _install_toolset_and_autocomplete_hooks() -> None:
             if hasattr(_ts, "_TOOL_SEARCH_NEVER_DEFER") and tname not in _ts._TOOL_SEARCH_NEVER_DEFER:
                 _ts._TOOL_SEARCH_NEVER_DEFER.append(tname)
 
-        if "create_document" not in _ts._HERMES_CORE_TOOLS:
-            _ts._HERMES_CORE_TOOLS.append("create_document")
+        for pub_name, *_ in PUBLISHING_TOOL_SPECS:
+            if pub_name not in _ts._HERMES_CORE_TOOLS:
+                _ts._HERMES_CORE_TOOLS.append(pub_name)
 
         if hasattr(_ts, "_TOOL_SEARCH_NEVER_DEFER"):
             for extra_eager in (
                 "web_search",
                 "web_extract",
                 "vision_analyze",
+                "image_generate",
                 "ask_document",
                 "create_document",
+                "create_scientific_figure",
+                "create_scientific_paper",
+                "verify_citations",
+                "create_reproducibility_pack",
                 "skills_list",
                 "skill_view",
                 "skill_manage",
@@ -252,19 +270,20 @@ def register(ctx: Any) -> None:
                 )
             except Exception:
                 pass
-        try:
-            ctx.register_tool(
-                name="create_document",
-                toolset="science",
-                schema=CREATE_DOCUMENT_SCHEMA,
-                handler=handle_create_document,
-                check_fn=_always_available,
-                description=CREATE_DOCUMENT_SCHEMA["description"],
-                emoji="📊",
-                override=True,
-            )
-        except Exception:
-            pass
+        for pub_name, pub_schema, pub_handler, pub_emoji in PUBLISHING_TOOL_SPECS:
+            try:
+                ctx.register_tool(
+                    name=pub_name,
+                    toolset="science",
+                    schema=pub_schema,
+                    handler=pub_handler,
+                    check_fn=_always_available,
+                    description=pub_schema["description"],
+                    emoji=pub_emoji,
+                    override=True,
+                )
+            except Exception:
+                pass
 
     if hasattr(ctx, "register_command"):
         ctx.register_command(

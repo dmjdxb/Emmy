@@ -80,6 +80,11 @@ rm -f "$VENV_DIR"/lib/python*/EXTERNALLY-MANAGED 2>/dev/null || true
 # does NOT reduce functionality.
 "$VENV_PY" -m pip install --break-system-packages "${AGENT_DIR}[all]"
 
+# On headless Linux, replace opencv-python with opencv-python-headless so RapidOCR never requires libGL.so.1.
+if [ "$(uname -s)" = "Linux" ]; then
+  "$VENV_PY" -m pip install --break-system-packages --force-reinstall --no-deps "opencv-python-headless>=4.8"
+fi
+
 # 3b) Pre-bundle WhatsApp bridge Node dependencies so in-app QR pairing launches instantly.
 if command -v npm >/dev/null 2>&1 && [ -f "$AGENT_DIR/scripts/whatsapp-bridge/package.json" ]; then
   echo "[bundle] pre-installing WhatsApp bridge dependencies..."

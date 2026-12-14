@@ -887,10 +887,10 @@ from tools.registry import registry, tool_error
 IMAGE_GENERATE_SCHEMA = {
     "name": "image_generate",
     "description": (
-        "Generate high-quality images from text prompts. The underlying "
-        "backend (FAL, OpenAI, etc.) and model are user-configured and not "
-        "selectable by the agent. Returns either a URL or an absolute file "
-        "path in the `image` field; display it with markdown "
+        "Generate high-quality conceptual illustrations, journal cover art, and hero visuals from text prompts "
+        "(NOTE: for quantitative data plots, error bars, phase portraits, equations, circuits, or architecture "
+        "flowcharts, ALWAYS use `create_scientific_figure` instead so axes and math remain 100% exact). "
+        "Returns either a URL or an absolute file path in the `image` field; display it with markdown "
         "![description](url-or-path) and the gateway will deliver it."
     ),
     "parameters": {
@@ -964,11 +964,24 @@ def _dispatch_to_plugin_provider(prompt: str, aspect_ratio: str):
     direct call, just routed through the registry).
     """
     configured = _read_configured_image_provider()
-    if not configured:
-        return None
-
-    # Also read configured model so we can pass it to the plugin
     configured_model = _read_configured_image_model()
+
+    if not configured:
+        if check_fal_api_key():
+            return None
+        try:
+            from agent.image_gen_registry import get_active_provider
+            from robin.plugins import _ensure_plugins_discovered
+
+            _ensure_plugins_discovered()
+            auto_provider = get_active_provider()
+            if auto_provider is None or getattr(auto_provider, "name", "") == "fal":
+                return None
+            result = auto_provider.generate(prompt=prompt, aspect_ratio=aspect_ratio)
+            return json.dumps(result) if isinstance(result, dict) else None
+        except Exception as exc:
+            logger.debug("image_gen auto-fallback skipped: %s", exc)
+            return None
 
     try:
         # Import locally so plugin discovery isn't triggered just by

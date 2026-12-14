@@ -1,0 +1,7 @@
+name: energyir-visual
+version: 1.0.0
+description: "Always-available Scientific Cover & Concept Art generator (routes to OpenAI/Gemini/Together cloud diffusion when keys exist, or synthesizes high-DPI 3D mathematical/wave/manifold cover art offline)."
+author: EnergyIR
+kind: backend
+provides_image_gen_providers:
+  - energyir-visual

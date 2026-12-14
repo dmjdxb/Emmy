@@ -35,8 +35,9 @@ _HERMES_CORE_TOOLS = [
     "terminal", "process",
     # File manipulation
     "read_file", "write_file", "patch", "search_files",
-    # Ask your document + Create polished Office/HTML/PDF/MD deliverables
-    "ask_document", "create_document",
+    # Ask your document + Publication-grade scientific papers, figures, decks, citations & reproducibility packs
+    "ask_document", "create_document", "create_scientific_figure", "create_scientific_paper",
+    "verify_citations", "create_reproducibility_pack",
     # Vision + image generation
     "vision_analyze", "image_generate",
     # Skills
@@ -118,9 +119,10 @@ _TOOL_SEARCH_NEVER_DEFER = [
     # Memory, planning, conversational control & active Skills loader
     "memory", "todo", "clarify",
     "skills_list", "skill_view", "skill_manage",
-    # Web search + extraction, screenshot vision, and Office/HTML artifact creation
+    # Web search + extraction, screenshot vision, cover art, and scientific publishing suite
     "web_search", "web_extract",
-    "vision_analyze", "ask_document", "create_document",
+    "vision_analyze", "image_generate", "ask_document", "create_document",
+    "create_scientific_figure", "create_scientific_paper", "verify_citations", "create_reproducibility_pack",
     # Everyday verification — Emmy's core loop, kept instant
     "symbolic_check", "numeric_verify", "units_check",
     # Rigorous numeric enclosure — a lightweight verifier reached whenever a numeric

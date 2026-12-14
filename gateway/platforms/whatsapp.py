@@ -87,6 +87,31 @@ def resolve_whatsapp_session_dir(explicit: Optional[str | Path] = None) -> Path:
     return canonical
 
 
+def resolve_whatsapp_bridge_dir(explicit_script: Optional[str | Path] = None) -> Path:
+    """Locate ``scripts/whatsapp-bridge`` across source checkouts and packaged site-packages venvs."""
+    if explicit_script:
+        cand_script = Path(explicit_script).expanduser()
+        if cand_script.is_file():
+            return cand_script.resolve().parent
+        if (cand_script / "bridge.js").is_file():
+            return cand_script.resolve()
+
+    candidates: list[Path] = [
+        Path(__file__).resolve().parents[2] / "scripts" / "whatsapp-bridge",
+        Path(sys.executable).resolve().parents[2] / "scripts" / "whatsapp-bridge",
+        Path(sys.executable).resolve().parents[1] / "scripts" / "whatsapp-bridge",
+        get_hermes_home() / "hermes-agent" / "scripts" / "whatsapp-bridge",
+        Path.cwd() / "scripts" / "whatsapp-bridge",
+    ]
+    for cand in candidates:
+        try:
+            if (cand / "bridge.js").is_file():
+                return cand.resolve()
+        except Exception:
+            continue
+    return candidates[0]
+
+
 def _kill_port_process(port: int) -> None:
     """Kill any process listening on the given TCP port."""
     try:
@@ -296,16 +321,17 @@ class WhatsAppAdapter(BasePlatformAdapter):
     DEFAULT_REPLY_PREFIX = "⚕ *Emmy*\n────────────\n"
     
     # Default bridge location relative to the hermes-agent install
-    _DEFAULT_BRIDGE_DIR = Path(__file__).resolve().parents[2] / "scripts" / "whatsapp-bridge"
+    _DEFAULT_BRIDGE_DIR = resolve_whatsapp_bridge_dir()
 
     def __init__(self, config: PlatformConfig):
         super().__init__(config, Platform.WHATSAPP)
         self._bridge_process: Optional[subprocess.Popen] = None
         self._bridge_port: int = config.extra.get("bridge_port", 3000)
-        self._bridge_script: Optional[str] = config.extra.get(
-            "bridge_script",
-            str(self._DEFAULT_BRIDGE_DIR / "bridge.js"),
-        )
+        explicit_bridge = config.extra.get("bridge_script")
+        if explicit_bridge and Path(str(explicit_bridge)).expanduser().is_file():
+            self._bridge_script: Optional[str] = str(Path(str(explicit_bridge)).expanduser().resolve())
+        else:
+            self._bridge_script = str(resolve_whatsapp_bridge_dir(explicit_bridge) / "bridge.js")
         self._session_path: Path = resolve_whatsapp_session_dir(
             config.extra.get("session_path")
         )
