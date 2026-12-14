@@ -942,6 +942,19 @@ async def vision_analyze_tool(
         ]
         
         logger.info("Processing image with vision model...")
+
+        # Local On-Device Vision Fast Path: when the active vision endpoint is a local loopback
+        # text-only daemon (e.g. EnergyIR 35B `127.0.0.1:8765/v1`) and no remote AUXILIARY_VISION_MODEL
+        # override is set, inspect the image natively via Apple Neural Engine Vision OCR + Pillow!
+        if not model and _is_local_loopback_vision_endpoint():
+            local_rep = _run_local_on_device_vision(temp_image_path, user_prompt)
+            if local_rep is not None:
+                debug_call_data["success"] = True
+                debug_call_data["model_used"] = "apple_vision_neural_engine_local"
+                debug_call_data["analysis_length"] = len(local_rep)
+                _debug.log_call("vision_analyze_tool", debug_call_data)
+                _debug.save()
+                return json.dumps({"success": True, "analysis": local_rep}, indent=2, ensure_ascii=False)
         
         # Call the vision API via centralized router.
         # Read timeout from config.yaml (auxiliary.vision.timeout), default 120s.
@@ -1077,6 +1090,33 @@ async def vision_analyze_tool(
                 )
 
 
+def _is_local_loopback_vision_endpoint() -> bool:
+    try:
+        from agent.auxiliary_client import resolve_vision_provider_client
+
+        _prov, client, _mod = resolve_vision_provider_client()
+        if client is None:
+            _prov, client, _mod = resolve_vision_provider_client(provider="auto")
+        if client is None:
+            return True
+        host = (urlparse(str(getattr(client, "base_url", "") or "")).hostname or "").lower()
+        return host in {"127.0.0.1", "localhost", "::1"}
+    except Exception:
+        return False
+
+
+def _run_local_on_device_vision(image_path: Path, question: str) -> Optional[str]:
+    try:
+        from plugins.energyir_compute.local_vision_helper import inspect_image_locally
+
+        res = inspect_image_locally(image_path, question=question)
+        if res.get("success") and res.get("analysis"):
+            return str(res["analysis"])
+    except Exception as exc:
+        logger.debug("Local on-device vision helper unavailable: %s", exc)
+    return None
+
+
 def check_vision_requirements() -> bool:
     """Check if the configured runtime vision path can resolve a client.
 
@@ -1098,7 +1138,13 @@ def check_vision_requirements() -> bool:
         # Same fallback to "auto" that call_llm performs when the configured
         # provider can't be resolved.
         _provider, client, _model = resolve_vision_provider_client(provider="auto")
-        return client is not None
+        if client is not None:
+            return True
+    except Exception:
+        pass
+    try:
+        import plugins.energyir_compute.local_vision_helper  # noqa: F401
+        return True
     except Exception:
         return False
 

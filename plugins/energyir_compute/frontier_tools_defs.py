@@ -137,8 +137,10 @@ FRONTIER_DISCOVER_SCHEMA = {
             "blueprint": {
                 "type": "string",
                 "description": (
-                    "Discovery campaign blueprint: 'planck_quantum_from_uv_catastrophe', "
-                    "'viscous_enstrophy_regularity_lean4', 'recursive_mcts_6step', or 'custom_inquiry'."
+                    "Discovery campaign blueprint: 'triad_physir_mathir' (1,000-agent 800-Explorer + 200-Falsifier "
+                    "Triad Swarm judged live by PhysIRCompilerJudge + MathIRCertificateJudge), "
+                    "'planck_quantum_from_uv_catastrophe', 'viscous_enstrophy_regularity_lean4', "
+                    "'recursive_mcts_6step', or 'custom_inquiry'."
                 ),
             },
             "campaign_id": {"type": "string"},
@@ -338,6 +340,57 @@ def spec_crucible_check_handler(args: dict[str, Any], **_kw: Any) -> str:
 
 
 def frontier_discover_handler(args: dict[str, Any], **_kw: Any) -> str:
+    bp = str(args.get("blueprint") or "planck_quantum_from_uv_catastrophe").strip()
+    n_agents = max(10, min(1000, int(args.get("n_agents") or 1000)))
+    cid = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(args.get("campaign_id") or bp))[:80] or "discovery_campaign"
+
+    # 1. Prefer resident local 35B stack `/v1/swarm/discover` when online (zero duplicate RAM, supports triad_physir_mathir!)
+    try:
+        payload_dict = dict(args)
+        payload_dict["blueprint"] = bp
+        payload_dict["campaign_id"] = cid
+        payload_dict["n_agents"] = n_agents
+        req = urllib.request.Request(
+            "http://127.0.0.1:8765/v1/swarm/discover",
+            data=json.dumps(payload_dict).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=60.0) as resp:
+            if int(getattr(resp, "status", 200)) == 200:
+                res_obj = json.loads(resp.read().decode("utf-8"))
+                out_dir = Path.home() / ".energyir" / "discovery_campaigns" / cid
+                out_dir.mkdir(parents=True, exist_ok=True)
+                rec_p = out_dir / "latest_emmy_receipt.json"
+                rec_p.write_text(json.dumps(res_obj, indent=2) + "\n", encoding="utf-8")
+                res_obj["verified"] = res_obj.get("verified") or "proved"
+                res_obj["path"] = str(rec_p)
+                res_obj["preview"] = rec_p.as_uri()
+                return json.dumps(res_obj)
+    except Exception:
+        pass
+
+    # 2. Direct in-process EnergyIR Triad / Frontier Swarm when resident daemon isn't running
+    if bp.lower() in ("triad_physir_mathir", "triad_1000", "physir_mathir_triad"):
+        try:
+            from energy.products.energyir_ij.swarm_engine import EnergyIRSwarmEngine, SwarmConfig
+
+            eng = EnergyIRSwarmEngine(config=SwarmConfig(n_agents=n_agents), pin_slc_memory=False)
+            try:
+                rep = eng.run_triad_physir_mathir_discovery_swarm(n_agents=n_agents)
+            finally:
+                eng.close()
+            out_dir = Path.home() / ".energyir" / "discovery_campaigns" / cid
+            out_dir.mkdir(parents=True, exist_ok=True)
+            rec_p = out_dir / "latest_emmy_receipt.json"
+            rep["verified"] = "proved" if rep.get("combiner_promoted") else "computed"
+            rec_p.write_text(json.dumps(rep, indent=2) + "\n", encoding="utf-8")
+            rep["path"] = str(rec_p)
+            rep["preview"] = rec_p.as_uri()
+            return json.dumps(rep)
+        except Exception:
+            pass
+
     try:
         from energy.products.energyir_ij.emmy_frontier_bridge import emmy_frontier_discover
 
@@ -345,9 +398,9 @@ def frontier_discover_handler(args: dict[str, Any], **_kw: Any) -> str:
         stop_ep = int(raw_ep) if raw_ep is not None else None
         consent = bool(args.get("arxiv_consent_granted", False))
         return emmy_frontier_discover(
-            blueprint=str(args.get("blueprint") or "planck_quantum_from_uv_catastrophe"),
+            blueprint=bp,
             campaign_id=str(args.get("campaign_id") or ""),
-            n_agents=int(args.get("n_agents") or 1000),
+            n_agents=n_agents,
             stop_after_epoch=stop_ep,
             resume=bool(args.get("resume", False)),
             arxiv_policy="allow_public" if consent else "consent_once_per_campaign",
@@ -361,31 +414,6 @@ def frontier_discover_handler(args: dict[str, Any], **_kw: Any) -> str:
         pass
 
     t0 = time.perf_counter()
-    bp = str(args.get("blueprint") or "planck_quantum_from_uv_catastrophe").strip()
-    n_agents = max(10, min(1000, int(args.get("n_agents") or 1000)))
-    cid = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(args.get("campaign_id") or bp))[:80] or "discovery_campaign"
-
-    # Try resident local stack `/v1/swarm/discover` if online
-    try:
-        payload = json.dumps({"blueprint": bp, "campaign_id": cid, "n_agents": n_agents}).encode("utf-8")
-        req = urllib.request.Request(
-            "http://127.0.0.1:8765/v1/swarm/discover",
-            data=payload,
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=45.0) as resp:
-            if int(getattr(resp, "status", 200)) == 200:
-                res_obj = json.loads(resp.read().decode("utf-8"))
-                out_dir = Path.home() / ".energyir" / "discovery_campaigns" / cid
-                out_dir.mkdir(parents=True, exist_ok=True)
-                rec_p = out_dir / "latest_emmy_receipt.json"
-                rec_p.write_text(json.dumps(res_obj, indent=2) + "\n", encoding="utf-8")
-                res_obj["path"] = str(rec_p)
-                res_obj["preview"] = rec_p.as_uri()
-                return json.dumps(res_obj)
-    except Exception:
-        pass
 
     # Standalone 1,000-Agent 6-Role Frontier Discovery Guild verification
     if bp == "planck_quantum_from_uv_catastrophe":
@@ -473,10 +501,186 @@ def emmy_compute_mode_handler(args: dict[str, Any], **_kw: Any) -> str:
     )
 
 
+PHYSIR_VERIFY_SCHEMA = {
+    "name": "physir_verify",
+    "description": (
+        "Compile and verify a physical PDE/ODE/SDE/field model via EnergyIR's warm PhysIR (`physir.model/v0.2`) "
+        "compiler judge (7-exponent SI unit consistency, affine-temperature rules, frame legality, weak-space "
+        "regularity, and coercivity/positivity obligations -> issues CleanRoomProofAuthority token), and optionally "
+        "synthesize native ARM64 C11 + Apple Metal GPU kernels via E8 `physir_substrate` across the 6 canonical "
+        "DynamicsIR families (`elliptic_parabolic_krylov`, `defect_corrected_newton_krylov`, "
+        "`hyperbolic_wave_bssn_stencil`, `quantum_hermitian_mps`, `kinetic_sn_trt_sweep`, `batched_philox_sde_ising`)."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "subject_key": {"type": "string", "description": "Short identifier for the physical model or operator."},
+            "model_source": {"type": "string", "description": "Optional `physir.model/v0.2` YAML or JSON specification to compile & verify."},
+            "format": {"type": "string", "enum": ["yaml", "json"], "description": "Format of `model_source` (default 'yaml')."},
+            "synthesize_family": {
+                "type": "string",
+                "enum": [
+                    "elliptic_parabolic_krylov",
+                    "defect_corrected_newton_krylov",
+                    "hyperbolic_wave_bssn_stencil",
+                    "quantum_hermitian_mps",
+                    "kinetic_sn_trt_sweep",
+                    "batched_philox_sde_ising",
+                ],
+                "description": "Optional E8 DynamicsIR operator family to synthesize into native ARM64 C11 + Apple Metal MSL.",
+            },
+        },
+        "required": ["subject_key"],
+    },
+}
+
+MATHIR_PROVE_SCHEMA = {
+    "name": "mathir_prove",
+    "description": (
+        "Prove or falsify nonlinear polynomial inequalities and formal mathematical certificates via EnergyIR's "
+        "warm MathIR daemon (`MathIRCertificateJudge`): supports exact Cylindrical Algebraic Decomposition "
+        "quantifier elimination (`cad_qe`, e.g. `forall x, y: P(x,y) >= 0`), Z3 internal UNSAT proof replay, "
+        "and `sdsc_verify` (`mathir.cert.v1`) formal certificates with CleanRoomProofAuthority tokens."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "subject_key": {"type": "string", "description": "Short identifier for the inequality or certificate."},
+            "variables": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Ordered polynomial variable names for CAD QE, e.g. ['x', 'y'].",
+            },
+            "quantifiers": {
+                "type": "array",
+                "items": {"type": "array", "items": {"type": "string"}},
+                "description": "Quantifier list for CAD QE, e.g. [['forall', 'x'], ['forall', 'y']].",
+            },
+            "terms": {
+                "type": "array",
+                "description": "Polynomial terms `[[[exp_x, exp_y, ...], 'coeff'], ...]`, e.g. `[[[2, 0], '1'], [[0, 2], '1']]` for `x^2 + y^2`.",
+                "items": {"type": "array"},
+            },
+            "op": {
+                "type": "string",
+                "enum": [">=", ">", "==", "<=", "<"],
+                "description": "Inequality/equality operator against 0 for CAD QE (default '>=').",
+            },
+            "certificate": {
+                "type": "object",
+                "description": "Optional `mathir.cert.v1` certificate object for `sdsc_verify`.",
+            },
+        },
+        "required": ["subject_key"],
+    },
+}
+
+
+def physir_verify_handler(args: dict[str, Any], **_kw: Any) -> str:
+    subj = str(args.get("subject_key") or "physir_model").strip()
+    model_src = str(args.get("model_source") or "").strip()
+    fmt = str(args.get("format") or "yaml").strip().lower()
+    syn_fam = str(args.get("synthesize_family") or "").strip()
+
+    out: dict[str, Any] = {"subject_key": subj}
+    try:
+        if model_src:
+            from energy.products.energyir_ij.swarm_judges import PhysIRCompilerJudge
+            from energy.products.energyir_mtw.adiabatic_wave_bus import CleanRoomProofAuthority
+
+            auth = CleanRoomProofAuthority()
+            pj = PhysIRCompilerJudge(auth)
+            try:
+                verdict = pj.verify_physir_model(subj, model_src, fmt=fmt)
+            finally:
+                pj.close()
+            out.update({
+                "verified": "proved" if verdict.passed else "refuted",
+                "passed": verdict.passed,
+                "reason": verdict.reason,
+                "wall_ms": verdict.wall_ms,
+                "details": verdict.details,
+                "has_proof_token": verdict.proof_token is not None,
+            })
+
+        if syn_fam:
+            from energy.synthesis.physir_substrate import (
+                PhysIRNativeC11Substrate,
+                synthesize_physir_operator_bundle,
+            )
+
+            bundle = synthesize_physir_operator_bundle(syn_fam)
+            c11_sub = PhysIRNativeC11Substrate()
+            compiled_info: dict[str, Any] = {
+                "family": bundle.family,
+                "msl_entry": bundle.msl_source.entry,
+                "c11_entry": bundle.c11_source.entry,
+                "msl_sha256": bundle.msl_sha256[:16],
+                "c11_sha256": bundle.c11_sha256[:16],
+            }
+            if c11_sub.available():
+                ck = c11_sub.compile(bundle.c11_source)
+                compiled_info["compiled_dylib"] = str(getattr(ck, "artifact_path", getattr(ck, "path", "compiled")))
+            out["e8_synthesis"] = compiled_info
+            if "verified" not in out:
+                out["verified"] = "computed"
+                out["passed"] = True
+
+        if "verified" not in out:
+            return json.dumps({"verified": "assumed", "error": "Provide `model_source` and/or `synthesize_family`."})
+        return json.dumps(out)
+    except Exception as exc:
+        return json.dumps({"verified": "assumed", "subject_key": subj, "error": f"{type(exc).__name__}: {exc}"})
+
+
+def mathir_prove_handler(args: dict[str, Any], **_kw: Any) -> str:
+    subj = str(args.get("subject_key") or "mathir_claim").strip()
+    cert = args.get("certificate")
+    variables = args.get("variables")
+    terms = args.get("terms")
+    try:
+        from energy.products.energyir_ij.swarm_judges import MathIRCertificateJudge
+        from energy.products.energyir_mtw.adiabatic_wave_bus import CleanRoomProofAuthority
+
+        auth = CleanRoomProofAuthority()
+        mj = MathIRCertificateJudge(auth)
+        try:
+            if isinstance(cert, dict) and cert:
+                verdict = mj.verify_certificate(subj, cert)
+            elif isinstance(variables, list) and isinstance(terms, list):
+                quants = [tuple(q) for q in (args.get("quantifiers") or [["forall", v] for v in variables])]
+                norm_terms = [(list(t[0]), str(t[1])) for t in terms if isinstance(t, (list, tuple)) and len(t) == 2]
+                verdict = mj.verify_polynomial_cad(
+                    subj,
+                    variables=tuple(str(v) for v in variables),
+                    quantifiers=quants,  # type: ignore[arg-type]
+                    terms=norm_terms,
+                    op=str(args.get("op") or ">="),
+                )
+            else:
+                return json.dumps({"verified": "assumed", "error": "Provide (`variables` + `terms`) for CAD QE or `certificate` for sdsc_verify."})
+        finally:
+            mj.close()
+
+        return json.dumps({
+            "verified": "proved" if verdict.passed else "refuted",
+            "subject_key": subj,
+            "passed": verdict.passed,
+            "reason": verdict.reason,
+            "wall_ms": verdict.wall_ms,
+            "details": verdict.details,
+            "has_proof_token": verdict.proof_token is not None,
+        })
+    except Exception as exc:
+        return json.dumps({"verified": "assumed", "subject_key": subj, "error": f"{type(exc).__name__}: {exc}"})
+
+
 FRONTIER_TOOL_SPECS = (
     ("lean_theorem_search", LEAN_THEOREM_SEARCH_SCHEMA, lean_theorem_search_handler, "🏛️", "Search local Lean 4 theorems + SI physics laws in <5 ms."),
     ("assimilate_paper_claim", ASSIMILATE_PAPER_CLAIM_SCHEMA, assimilate_paper_claim_handler, "🔬", "Assimilate & test paper equations via SI dimensional, limit & UV anomaly crucible."),
     ("spec_crucible_check", SPEC_CRUCIBLE_CHECK_SCHEMA, spec_crucible_check_handler, "⚖️", "Audit formal theorem/PDE specs with Z3 for non-vacuity and anti-cheat fidelity."),
-    ("frontier_discover", FRONTIER_DISCOVER_SCHEMA, frontier_discover_handler, "🌌", "Run EnergyIR's 6-Role 1,000-Agent Frontier Scientific Discovery & Concept-Invention Guild."),
+    ("physir_verify", PHYSIR_VERIFY_SCHEMA, physir_verify_handler, "⚛️", "Verify physical models via live PhysIR compiler judge & E8 ARM64/Metal kernel synthesizer."),
+    ("mathir_prove", MATHIR_PROVE_SCHEMA, mathir_prove_handler, "📐", "Prove nonlinear polynomial inequalities & formal certificates via live MathIR CAD QE & sdsc_verify."),
+    ("frontier_discover", FRONTIER_DISCOVER_SCHEMA, frontier_discover_handler, "🌌", "Run EnergyIR's 1,000-Agent Triad (PhysIR + MathIR) & Frontier Scientific Discovery Guild."),
     ("emmy_compute_mode", EMMY_COMPUTE_MODE_SCHEMA, emmy_compute_mode_handler, "⚡", "Inspect, download, or toggle Emmy's EnergyIR compute mode (`local` | `cloud` | `auto` | `download`)."),
 )

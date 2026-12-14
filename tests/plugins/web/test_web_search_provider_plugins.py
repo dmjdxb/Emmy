@@ -78,6 +78,7 @@ class TestBundledPluginsRegister:
         assert names == [
             "brave-free",
             "ddgs",
+            "energyir-free",
             "exa",
             "firecrawl",
             "parallel",
@@ -91,6 +92,7 @@ class TestBundledPluginsRegister:
         [
             ("brave-free", True, False),
             ("ddgs", True, False),
+            ("energyir-free", True, True),
             ("searxng", True, False),
             ("exa", True, True),
             ("parallel", True, True),
@@ -116,7 +118,7 @@ class TestBundledPluginsRegister:
 
     @pytest.mark.parametrize(
         "plugin_name",
-        ["brave-free", "ddgs", "searxng", "exa", "parallel", "tavily", "firecrawl", "xai"],
+        ["brave-free", "ddgs", "energyir-free", "searxng", "exa", "parallel", "tavily", "firecrawl", "xai"],
     )
     def test_each_plugin_has_name_and_display_name(self, plugin_name: str) -> None:
         _ensure_plugins_loaded()
@@ -129,7 +131,7 @@ class TestBundledPluginsRegister:
 
     @pytest.mark.parametrize(
         "plugin_name",
-        ["brave-free", "ddgs", "searxng", "exa", "parallel", "tavily", "firecrawl", "xai"],
+        ["brave-free", "ddgs", "energyir-free", "searxng", "exa", "parallel", "tavily", "firecrawl", "xai"],
     )
     def test_each_plugin_has_setup_schema(self, plugin_name: str) -> None:
         """``get_setup_schema()`` returns a dict the picker can consume."""
@@ -234,6 +236,19 @@ class TestIsAvailable:
         assert p is not None
         # Truthy or falsy, just must not raise.
         _ = bool(p.is_available())
+
+    def test_energyir_free_available_by_default_and_toggleable(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _ensure_plugins_loaded()
+        from agent.web_search_registry import get_provider
+
+        p = get_provider("energyir-free")
+        assert p is not None
+        monkeypatch.delenv("EMMY_DISABLE_FREE_WEB", raising=False)
+        assert p.is_available() is True
+        monkeypatch.setenv("EMMY_DISABLE_FREE_WEB", "1")
+        assert p.is_available() is False
 
     def test_xai_requires_api_key_or_oauth(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """xAI needs XAI_API_KEY or OAuth tokens in auth.json."""

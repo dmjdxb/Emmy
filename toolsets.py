@@ -35,8 +35,8 @@ _HERMES_CORE_TOOLS = [
     "terminal", "process",
     # File manipulation
     "read_file", "write_file", "patch", "search_files",
-    # Ask your document — grounded Q&A over PDF/DOCX/PPTX/XLSX
-    "ask_document",
+    # Ask your document + Create polished Office/HTML/PDF/MD deliverables
+    "ask_document", "create_document",
     # Vision + image generation
     "vision_analyze", "image_generate",
     # Skills
@@ -115,10 +115,12 @@ _TOOL_SEARCH_NEVER_DEFER = [
     "terminal", "process",
     # Code/science execution
     "execute_code",
-    # Memory, planning, conversational control (cheap + frequent)
+    # Memory, planning, conversational control & active Skills loader
     "memory", "todo", "clarify",
-    # Web search is the common research entrypoint (web_extract defers)
-    "web_search",
+    "skills_list", "skill_view", "skill_manage",
+    # Web search + extraction, screenshot vision, and Office/HTML artifact creation
+    "web_search", "web_extract",
+    "vision_analyze", "ask_document", "create_document",
     # Everyday verification — Emmy's core loop, kept instant
     "symbolic_check", "numeric_verify", "units_check",
     # Rigorous numeric enclosure — a lightweight verifier reached whenever a numeric

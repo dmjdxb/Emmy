@@ -29,6 +29,7 @@ from local_engine_manager import (  # noqa: E402
     resolve_effective_base_url,
     set_compute_mode,
 )
+from office_artifact_tool import CREATE_DOCUMENT_SCHEMA, handle_create_document  # noqa: E402
 from path_linker import auto_linkify_local_paths  # noqa: E402
 
 
@@ -107,17 +108,22 @@ def _install_toolset_and_autocomplete_hooks() -> None:
             if hasattr(_ts, "_TOOL_SEARCH_NEVER_DEFER") and tname not in _ts._TOOL_SEARCH_NEVER_DEFER:
                 _ts._TOOL_SEARCH_NEVER_DEFER.append(tname)
 
+        if "create_document" not in _ts._HERMES_CORE_TOOLS:
+            _ts._HERMES_CORE_TOOLS.append("create_document")
+
         if hasattr(_ts, "_TOOL_SEARCH_NEVER_DEFER"):
             for extra_eager in (
-                "delegate_task",
-                "literature_search",
+                "web_search",
+                "web_extract",
+                "vision_analyze",
+                "ask_document",
+                "create_document",
+                "skills_list",
+                "skill_view",
+                "skill_manage",
                 "arxiv_search",
-                "cite_check",
-                "kb_record",
-                "kb_recall",
-                "qubo_solve",
-                "stats_test",
-                "roofline_classify",
+                "literature_search",
+                "delegate_task",
             ):
                 if extra_eager not in _ts._TOOL_SEARCH_NEVER_DEFER:
                     _ts._TOOL_SEARCH_NEVER_DEFER.append(extra_eager)
@@ -246,6 +252,19 @@ def register(ctx: Any) -> None:
                 )
             except Exception:
                 pass
+        try:
+            ctx.register_tool(
+                name="create_document",
+                toolset="science",
+                schema=CREATE_DOCUMENT_SCHEMA,
+                handler=handle_create_document,
+                check_fn=_always_available,
+                description=CREATE_DOCUMENT_SCHEMA["description"],
+                emoji="📊",
+                override=True,
+            )
+        except Exception:
+            pass
 
     if hasattr(ctx, "register_command"):
         ctx.register_command(

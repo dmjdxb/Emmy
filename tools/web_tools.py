@@ -130,14 +130,15 @@ def _get_backend() -> str:
     keys manually without running setup.
     """
     configured = (_load_web_config().get("backend") or "").lower().strip()
-    if configured in {"parallel", "firecrawl", "tavily", "exa", "searxng", "brave-free", "ddgs", "xai"}:
+    if configured in {"parallel", "firecrawl", "tavily", "exa", "searxng", "brave-free", "energyir-free", "ddgs", "xai"}:
         return configured
 
     # Fallback for manual / legacy config — pick the highest-priority
     # available backend. Firecrawl also counts as available when the managed
     # tool gateway is configured for EnergyIR subscribers.
-    # Free-tier backends (searxng / brave-free / ddgs) trail the paid ones so
-    # existing paid setups are unaffected.
+    # Free-tier backends (searxng / brave-free / energyir-free / ddgs) trail the paid ones so
+    # existing paid setups are unaffected, while fresh zero-key Emmy installs
+    # always have live web_search + web_extract out of the box via energyir-free.
     backend_candidates = (
         ("firecrawl", _has_env("FIRECRAWL_API_KEY") or _has_env("FIRECRAWL_API_URL") or _is_tool_gateway_ready()),
         ("parallel", _has_env("PARALLEL_API_KEY")),
@@ -145,6 +146,7 @@ def _get_backend() -> str:
         ("exa", _has_env("EXA_API_KEY")),
         ("searxng", _has_env("SEARXNG_URL")),
         ("brave-free", _has_env("BRAVE_SEARCH_API_KEY")),
+        ("energyir-free", _energyir_free_available()),
         ("ddgs", _ddgs_package_importable()),
     )
     for backend, available in backend_candidates:
@@ -206,6 +208,8 @@ def _is_backend_available(backend: str) -> bool:
         return _has_env("SEARXNG_URL")
     if backend == "brave-free":
         return _has_env("BRAVE_SEARCH_API_KEY")
+    if backend == "energyir-free":
+        return _energyir_free_available()
     if backend == "ddgs":
         return _ddgs_package_importable()
     if backend == "xai":
@@ -219,6 +223,15 @@ def _is_backend_available(backend: str) -> bool:
         except Exception:
             return False
     return False
+
+
+def _energyir_free_available() -> bool:
+    """Return True when the built-in zero-key ``energyir-free`` backend is enabled."""
+    try:
+        from plugins.web.energyir_free.provider import is_energyir_free_enabled
+        return is_energyir_free_enabled()
+    except Exception:
+        return False
 
 
 def _ddgs_package_importable() -> bool:
@@ -1024,7 +1037,7 @@ async def web_extract_tool(
         debug_call_data["pages_extracted"] = pages_extracted
         debug_call_data["original_response_size"] = len(json.dumps(response))
         effective_model = model or _get_default_summarizer_model()
-        auxiliary_available = check_auxiliary_model()
+        auxiliary_available = check_auxiliary_model() and not _is_unconfigured_loopback_auxiliary()
         
         # Process each result with LLM if enabled
         if use_llm_processing and auxiliary_available:
@@ -1103,9 +1116,17 @@ async def web_extract_tool(
                 logger.warning("LLM processing requested but no auxiliary model available, returning raw content")
                 debug_call_data["processing_applied"].append("llm_processing_unavailable")
             # Print summary of extracted pages for debugging (original behavior)
+            # Cap raw verbatim page content at 28,000 chars per URL when LLM summarization
+            # is bypassed so multi-URL extracts stay fast and preserve exact quotes.
             for result in response.get('results', []):
                 url = result.get('url', 'Unknown URL')
-                content_length = len(result.get('raw_content', ''))
+                raw_c = result.get('raw_content', '') or result.get('content', '')
+                content_length = len(raw_c)
+                if content_length > 28_000 and isinstance(result.get('content'), str):
+                    result['content'] = (
+                        result['content'][:28_000]
+                        + f"\n\n[... verbatim extract truncated at 28,000 of {content_length:,} chars ...]"
+                    )
                 logger.info("%s (%d characters)", url, content_length)
         
         # Trim output to minimal fields per entry: title, content, error
@@ -1155,12 +1176,29 @@ async def web_extract_tool(
 def check_web_api_key() -> bool:
     """Check whether the configured web backend is available."""
     configured = _load_web_config().get("backend", "").lower().strip()
-    if configured in {"exa", "parallel", "firecrawl", "tavily", "searxng", "brave-free", "ddgs", "xai"}:
+    if configured in {"exa", "parallel", "firecrawl", "tavily", "searxng", "brave-free", "energyir-free", "ddgs", "xai"}:
         return _is_backend_available(configured)
     return any(
         _is_backend_available(backend)
-        for backend in ("exa", "parallel", "firecrawl", "tavily", "searxng", "brave-free", "ddgs", "xai")
+        for backend in ("exa", "parallel", "firecrawl", "tavily", "searxng", "brave-free", "energyir-free", "ddgs", "xai")
     )
+
+
+def _is_unconfigured_loopback_auxiliary() -> bool:
+    """Return True when the auxiliary client points to a local single-GPU loopback daemon
+    without an explicit AUXILIARY_WEB_EXTRACT_MODEL override (avoiding 20k-token summarization
+    stalls and preserving verbatim quotes on local 35B mode)."""
+    if os.getenv("AUXILIARY_WEB_EXTRACT_MODEL", "").strip():
+        return False
+    try:
+        from urllib.parse import urlparse
+        client, _, _ = _resolve_web_extract_auxiliary()
+        if client is None:
+            return False
+        host = (urlparse(str(getattr(client, "base_url", "") or "")).hostname or "").lower()
+        return host in {"127.0.0.1", "localhost", "::1"}
+    except Exception:
+        return False
 
 
 def check_auxiliary_model() -> bool:
@@ -1199,6 +1237,8 @@ if __name__ == "__main__":
             print(f"   Using SearXNG (search only): {os.getenv('SEARXNG_URL', '').strip()}")
         elif backend == "brave-free":
             print("   Using Brave Search free tier (search only)")
+        elif backend == "energyir-free":
+            print("   Using EnergyIR Live Web zero-key provider (search + extract)")
         elif backend == "ddgs":
             print("   Using DuckDuckGo via ddgs package (search only)")
         elif firecrawl_url_available:

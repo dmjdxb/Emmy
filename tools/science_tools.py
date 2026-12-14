@@ -410,30 +410,182 @@ ARXIV_SCHEMA = {
 _ATOM = "{http://www.w3.org/2005/Atom}"
 
 
-def arxiv_search(query: str, max_results: int = 5) -> str:
-    n = max(1, min(20, int(max_results or 5)))
-    url = "http://export.arxiv.org/api/query?" + urllib.parse.urlencode(
-        {"search_query": f"all:{query}", "start": 0, "max_results": n}
+_ARXIV_FILLER_WORDS = frozenset({
+    "solved", "recently", "recent", "latest", "newest", "new", "paper", "papers",
+    "article", "articles", "preprint", "preprints", "about", "find", "search", "arxiv",
+})
+
+
+def _parse_arxiv_query(raw_query: str) -> tuple[str, bool]:
+    """Build a precision arXiv Atom `search_query` + recency-sort flag from natural language.
+
+    Fixes three classic arXiv API pitfalls:
+      1. Space-separated `all:foo bar 2025 2026` only applied `all:` to `foo` and OR-matched
+         millions of unrelated papers containing `2025` or `2026`.
+      2. Submission years live in `submittedDate:[YYYY01010000 TO YYYY12312359]`, NOT in abstract text!
+      3. Conversational words like `solved` / `recently` starve strict boolean matches on paper abstracts.
+    """
+    q = (raw_query or "").strip()
+    if any(op in q for op in ("ti:", "au:", "abs:", "cat:", "AND ", "OR ", "submittedDate:")):
+        return q, False
+
+    years = [int(y) for y in re.findall(r"\b(199\d|20[0-3]\d)\b", q)]
+    wants_recent = bool(years and max(years) >= 2024) or any(
+        w in q.lower() for w in ("recent", "recently", "latest", "newest", "2025", "2026")
     )
+    words = re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿ0-9][A-Za-zÀ-ÖØ-öø-ÿ0-9\-']*", q)
+    core_terms: list[str] = []
+    for w in words:
+        wl = w.lower()
+        if re.fullmatch(r"(199\d|20[0-3]\d)", wl):
+            continue
+        if wl in _STOPWORDS or wl in _ARXIV_FILLER_WORDS:
+            continue
+        if len(wl) < 2:
+            continue
+        core_terms.append(w)
+
+    # Deduplicate redundant expansions (e.g. "AI artificial intelligence" -> keep top distinct anchors)
+    if "ai" in {t.lower() for t in core_terms} and {"artificial", "intelligence"}.issubset({t.lower() for t in core_terms}):
+        core_terms = [t for t in core_terms if t.lower() not in {"artificial", "intelligence"}]
+
+    if not core_terms:
+        return f"all:{q}", wants_recent
+
+    clauses = [f'all:"{t}"' if "-" in t else f"all:{t}" for t in core_terms[:6]]
+    expr = " AND ".join(clauses)
+    if years:
+        y_min, y_max = min(years), max(years)
+        expr = f"({expr}) AND submittedDate:[{y_min}01010000 TO {y_max}12312359]"
+    return expr, wants_recent
+
+
+def _discover_arxiv_ids_via_web(query: str, limit: int = 5) -> list[str]:
+    """Use zero-key `ddgs` (`site:arxiv.org`) to recover arXiv IDs across typos & synonyms."""
+    found_ids: list[str] = []
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "Emmy/arxiv-search"})
-        with urllib.request.urlopen(req, timeout=20) as r:
-            root = ET.fromstring(r.read())
-    except Exception as exc:
-        return _err(f"arxiv fetch failed: {type(exc).__name__}: {exc}")
-    papers = []
+        from ddgs import DDGS  # type: ignore
+
+        clean_q = re.sub(r"\b(2024\s+2025\s+2026|2025\s+2026)\b", "2026", query).strip()
+        with DDGS() as client:
+            for hit in client.text(f"site:arxiv.org {clean_q}", max_results=max(limit, 6)):
+                blob = " ".join(
+                    str(hit.get(k) or "") for k in ("href", "url", "title", "body")
+                )
+                for m in re.finditer(r"\b(\d{4}\.\d{4,5})(?:v\d+)?\b", blob):
+                    aid = m.group(1)
+                    if aid not in found_ids:
+                        found_ids.append(aid)
+                        if len(found_ids) >= limit:
+                            return found_ids
+    except Exception:
+        pass
+    return found_ids
+
+
+def _query_arxiv_atom(params: dict[str, Any], timeout: int = 20) -> list[dict[str, Any]]:
+    url = "https://export.arxiv.org/api/query?" + urllib.parse.urlencode(params)
+    req = urllib.request.Request(url, headers={"User-Agent": "Emmy/arxiv-search (https://energyir.io)"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        root = ET.fromstring(r.read())
+    out: list[dict[str, Any]] = []
     for entry in root.findall(f"{_ATOM}entry"):
-        title = (entry.findtext(f"{_ATOM}title") or "").strip().replace("\n", " ")
         link = (entry.findtext(f"{_ATOM}id") or "").strip()
+        title = (entry.findtext(f"{_ATOM}title") or "").strip().replace("\n", " ")
+        if not link or not title or title.lower() == "error":
+            continue
+        raw_id = link.rsplit("/", 1)[-1]
+        base_id = re.sub(r"v\d+$", "", raw_id)
+        published = (entry.findtext(f"{_ATOM}published") or "").strip()
         summary = (entry.findtext(f"{_ATOM}summary") or "").strip().replace("\n", " ")
         authors = [a.findtext(f"{_ATOM}name") for a in entry.findall(f"{_ATOM}author")]
-        papers.append({
+        out.append({
             "title": title,
             "authors": [a for a in authors if a][:8],
-            "arxiv_id": link.rsplit("/", 1)[-1],
+            "arxiv_id": raw_id,
+            "_base_id": base_id,
+            "published": published[:10],
+            "year": published[:4],
             "link": link,
-            "abstract": summary[:500],
+            "abstract": summary,
         })
+    return out
+
+
+def _smart_arxiv_entries(query: str, max_results: int = 5) -> list[dict[str, Any]]:
+    """Hybrid structured HTTPS arXiv Atom search + `site:arxiv.org` ID recovery."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    n = max(1, min(20, int(max_results or 5)))
+    sq, wants_recent = _parse_arxiv_query(query)
+    atom_params: dict[str, Any] = {"search_query": sq, "start": 0, "max_results": n}
+    if wants_recent:
+        atom_params["sortBy"] = "submittedDate"
+        atom_params["sortOrder"] = "descending"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        fut_atom = pool.submit(_query_arxiv_atom, atom_params)
+        fut_web_ids = pool.submit(_discover_arxiv_ids_via_web, query, min(n, 6))
+        try:
+            atom_entries = fut_atom.result()
+        except Exception:
+            atom_entries = []
+        web_ids = fut_web_ids.result()
+
+    web_entries: list[dict[str, Any]] = []
+    existing_bases = {e["_base_id"] for e in atom_entries}
+    missing_ids = [aid for aid in web_ids if aid not in existing_bases]
+    if missing_ids:
+        try:
+            web_entries = _query_arxiv_atom({"id_list": ",".join(missing_ids[:8]), "max_results": len(missing_ids[:8])})
+        except Exception:
+            web_entries = []
+
+    # Fallback if strict AND + date filter returned 0 and web_entries was empty: broaden without date cap
+    if not atom_entries and not web_entries and "submittedDate:" in sq:
+        broad_sq = sq.split(" AND submittedDate:")[0].strip("()")
+        try:
+            atom_entries = _query_arxiv_atom({"search_query": broad_sq, "start": 0, "max_results": n})
+        except Exception:
+            atom_entries = []
+
+    # Interleave web-discovered exact arXiv IDs (high semantic precision, typo-tolerant) first, then Atom hits
+    req_years = [int(y) for y in re.findall(r"\b(199\d|20[0-3]\d)\b", query)]
+    min_req_y = min(req_years) if req_years else 0
+    candidates = [*web_entries, *atom_entries]
+    if min_req_y:
+        candidates.sort(key=lambda item: 0 if int(item.get("year") or 0) >= min_req_y else 1)
+
+    merged: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for e in candidates:
+        bid = e.get("_base_id") or e.get("arxiv_id") or ""
+        if not bid or bid in seen:
+            continue
+        seen.add(bid)
+        merged.append(e)
+        if len(merged) >= n:
+            break
+    return merged
+
+
+def arxiv_search(query: str, max_results: int = 5) -> str:
+    n = max(1, min(20, int(max_results or 5)))
+    try:
+        raw_entries = _smart_arxiv_entries(query, max_results=n)
+    except Exception as exc:
+        return _err(f"arxiv fetch failed: {type(exc).__name__}: {exc}")
+    papers = [
+        {
+            "title": e["title"],
+            "authors": e["authors"],
+            "arxiv_id": e["arxiv_id"],
+            "published": e.get("published", ""),
+            "link": e["link"],
+            "abstract": e["abstract"][:500],
+        }
+        for e in raw_entries
+    ]
     if not papers:
         return _result("cited", f"no arXiv results for '{query}'", papers=[])
     return _result("cited", f"{len(papers)} arXiv papers for '{query}'", papers=papers)
@@ -512,7 +664,7 @@ def _detect_source(s: str):
 
 def _fetch_arxiv(aid: str):
     try:
-        url = "http://export.arxiv.org/api/query?" + urllib.parse.urlencode({"id_list": aid, "max_results": 1})
+        url = "https://export.arxiv.org/api/query?" + urllib.parse.urlencode({"id_list": aid, "max_results": 1})
         root = ET.fromstring(_http_get(url).encode())
         e = root.find(f"{_ATOM}entry")
         if e is None:
@@ -603,29 +755,56 @@ def _citation_string(p: dict) -> str:
 
 
 def _search_sources(query: str, n: int) -> list:
-    """Search arXiv + PubMed + Crossref; return up to n real papers with verifiable ids."""
+    """Search arXiv + Crossref + PubMed; return up to n real papers with verifiable ids."""
     out: list = []
-    # arXiv
+    # 1. arXiv (HTTPS Atom + date-aware boolean + site:arxiv.org ID fusion)
     try:
-        url = "http://export.arxiv.org/api/query?" + urllib.parse.urlencode(
-            {"search_query": f"all:{query}", "start": 0, "max_results": n}
-        )
-        root = ET.fromstring(_http_get(url).encode())
-        for e in root.findall(f"{_ATOM}entry"):
-            link = (e.findtext(f"{_ATOM}id") or "").strip()
+        for e in _smart_arxiv_entries(query, max_results=n):
             out.append({
-                "source": "arXiv", "arxiv_id": link.rsplit("/", 1)[-1],
-                "title": (e.findtext(f"{_ATOM}title") or "").strip().replace("\n", " "),
-                "abstract": (e.findtext(f"{_ATOM}summary") or "").strip().replace("\n", " "),
-                "authors": [a.findtext(f"{_ATOM}name") for a in e.findall(f"{_ATOM}author")][:8],
-                "year": (e.findtext(f"{_ATOM}published") or "")[:4], "url": link,
+                "source": "arXiv",
+                "arxiv_id": e["arxiv_id"],
+                "title": e["title"],
+                "abstract": e["abstract"],
+                "authors": e["authors"],
+                "year": e.get("year", ""),
+                "url": e["link"],
             })
     except Exception:
         pass
-    # PubMed (ids -> summaries)
+    # 2. Crossref (DOI-indexed journals, conference proceedings, preprints)
+    try:
+        cr_url = "https://api.crossref.org/works?" + urllib.parse.urlencode(
+            {"query": query, "rows": min(max(2, n), 6)}
+        )
+        items = (json.loads(_http_get(cr_url, timeout=12)).get("message") or {}).get("items") or []
+        for m in items:
+            doi = (m.get("DOI") or "").strip()
+            title = ((m.get("title") or [""])[0] or "").strip()
+            if not doi or not title:
+                continue
+            authors = [f'{a.get("given","")} {a.get("family","")}'.strip() for a in (m.get("author") or [])]
+            year = ""
+            for k in ("published-print", "published-online", "issued"):
+                parts = (m.get(k) or {}).get("date-parts") or [[None]]
+                if parts and parts[0] and parts[0][0]:
+                    year = str(parts[0][0])
+                    break
+            out.append({
+                "source": "Crossref",
+                "id": doi,
+                "doi": doi,
+                "title": title,
+                "abstract": _strip_jats(m.get("abstract", "")),
+                "authors": [a for a in authors if a][:8],
+                "year": year,
+                "url": m.get("URL", f"https://doi.org/{doi}"),
+            })
+    except Exception:
+        pass
+    # 3. PubMed (ids -> summaries)
     try:
         ids = json.loads(_http_get(
-            f"{_NCBI}/esearch.fcgi?db=pubmed&retmode=json&retmax={n}&term=" + urllib.parse.quote(query)
+            f"{_NCBI}/esearch.fcgi?db=pubmed&retmode=json&retmax={min(n, 4)}&term=" + urllib.parse.quote(query)
         ))["esearchresult"]["idlist"]
         for pid in ids:
             p = _fetch_pubmed(pid)
@@ -1306,6 +1485,7 @@ LEAN_CHECK_SCHEMA = {
 def lean_check(theorem: str, imports: str = "", timeout: int = 30) -> str:
     import os
     import subprocess
+    import sys
     import tempfile
 
     lean = _find_lean()
@@ -1323,6 +1503,21 @@ def lean_check(theorem: str, imports: str = "", timeout: int = 30) -> str:
                 rejected=name,
             )
     t = max(2, min(120, int(timeout or 30)))
+
+    # Fast Path: Unified EnergyIR + MathIR + PhysIR Warm Lean 4.33.1 + Mathlib v4.33.1 daemon
+    # (`~/.cache/mathir-mathlib-v4.33.1`) — supports `import Mathlib` / `import Mathlib.Tactic` in milliseconds!
+    for _edb_p in ("/Users/davidjohnson/code/EnergyIR-edb/python", "/Users/davidjohnson/code/EnergyIR-edb/src"):
+        if os.path.isdir(_edb_p) and _edb_p not in sys.path:
+            sys.path.insert(0, _edb_p)
+    try:
+        from energy.products.energyir_ij.emmy_frontier_bridge import emmy_fast_warm_lean_check
+
+        warm_res = emmy_fast_warm_lean_check(src, imports=imports, timeout=t)
+        if warm_res is not None:
+            return warm_res
+    except Exception:
+        pass
+
     code = ((imports.strip() + "\n") if imports.strip() else "") + src + "\n"
     env = dict(os.environ)
     env["PATH"] = os.path.expanduser("~/.elan/bin") + os.pathsep + env.get("PATH", "")

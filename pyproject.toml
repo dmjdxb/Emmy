@@ -249,6 +249,18 @@ science = [
   # Notebook data model so `import nbformat` works + cells can read/validate an .ipynb.
   # export_notebook needs no jupyter; deliberately NOT adding jupyter/nbconvert/ipykernel.
   "nbformat>=5.9,<6",
+  # Zero-key live web search + PDF paper extraction + Office/HTML/Vision suite so
+  # web_search, web_extract, vision_analyze, ask_document, and create_document
+  # (.pptx, .docx, .xlsx, .pdf, .html, .md) work out of the box on every fresh install.
+  "ddgs==9.16.1",
+  "pypdf==5.1.0",
+  "pdfplumber==0.11.4",
+  "python-docx==1.1.2",
+  "python-pptx==1.0.2",
+  "openpyxl==3.1.5",
+  "reportlab>=4.2,<5",
+  "Pillow>=10.4,<13",
+  "pyobjc-framework-Vision>=10.0,<13; sys_platform == 'darwin'",
 ]
 # QUBO/Ising backend for the qubo_solve verified tool. Wheel-available on
 # mac-arm64 + linux-x64 (CI targets). Kept separate from [science] so the native
@@ -286,6 +298,7 @@ all = [
   "hermes-agent[mcp]",
   "hermes-agent[homeassistant]",
   "hermes-agent[sms]",
+  "hermes-agent[slack]",
   "hermes-agent[acp]",
   "hermes-agent[google]",
   "hermes-agent[web]",
