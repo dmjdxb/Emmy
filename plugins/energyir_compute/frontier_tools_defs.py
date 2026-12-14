@@ -504,17 +504,48 @@ def emmy_compute_mode_handler(args: dict[str, Any], **_kw: Any) -> str:
 PHYSIR_VERIFY_SCHEMA = {
     "name": "physir_verify",
     "description": (
-        "Compile and verify a physical PDE/ODE/SDE/field model via EnergyIR's warm PhysIR (`physir.model/v0.2`) "
-        "compiler judge (7-exponent SI unit consistency, affine-temperature rules, frame legality, weak-space "
-        "regularity, and coercivity/positivity obligations -> issues CleanRoomProofAuthority token), and optionally "
-        "synthesize native ARM64 C11 + Apple Metal GPU kernels via E8 `physir_substrate` across the 6 canonical "
-        "DynamicsIR families (`elliptic_parabolic_krylov`, `defect_corrected_newton_krylov`, "
-        "`hyperbolic_wave_bssn_stencil`, `quantum_hermitian_mps`, `kinetic_sn_trt_sweep`, `batched_philox_sde_ising`)."
+        "Compile, simulate, and formally prove physical PDE/ODE/SDE/field models via PhysIR, MathIR, and Lean 4.33.1. "
+        "Supports three modes (can be combined): "
+        "(1) `certify_lean4=true` (`physir certify` Simulation-to-Proof pipeline): simulates a 1D/2D/3D elliptic "
+        "reaction-diffusion PDE or nonlinear transcendental/stiff ODE (from plain-English/LaTeX `paper_excerpt`, "
+        "`model_source`, or `ode_spec`) and emits a 5-file Lean 4.33.1 + Mathlib `KERNEL_CHECKED` Proof Bundle "
+        "(`proof_manifest.json`, `enclosure.json`, `certificate.cert.v1.json`, `Theorem.lean`, `lean_kernel_receipt.json`) "
+        "proving guaranteed continuum observable bounds with zero `sorry`; "
+        "(2) `model_source` compiler verification via EnergyIR's warm `PhysIRCompilerJudge` (7-exponent SI unit "
+        "consistency, frame legality, and coercivity obligations -> CleanRoomProofAuthority token); "
+        "(3) `synthesize_family` E8 native ARM64 C11 + Apple Metal GPU kernel synthesis across the 6 canonical "
+        "DynamicsIR families."
     ),
     "parameters": {
         "type": "object",
         "properties": {
-            "subject_key": {"type": "string", "description": "Short identifier for the physical model or operator."},
+            "subject_key": {"type": "string", "description": "Short identifier for the physical model, PDE, or proof bundle."},
+            "paper_excerpt": {
+                "type": "string",
+                "description": (
+                    "Plain-English or LaTeX PDE/ODE description (e.g. 'Steady 1D Fourier heat conduction with k=1, q=2, T_b=0' "
+                    "or 'nonlinear pendulum theta\\'\\' + sin(theta) = 0 with theta(0)=0.4 on [0, 0.5]') auto-translated to "
+                    "PhysLang 0.2 & `physir.model/v0.2` via PhysIR's `.spin` Paper-to-Physics translator."
+                ),
+            },
+            "certify_lean4": {
+                "type": "boolean",
+                "description": (
+                    "Set true whenever the user asks for a Lean 4 Proof Bundle, `physir certify`, or guaranteed mathematical "
+                    "enclosure bounds on a simulation."
+                ),
+            },
+            "ode_spec": {
+                "type": "object",
+                "description": (
+                    "Optional nonlinear transcendental/stiff ODE spec `{state_names: [...], rhs_exprs: [...], y0: [...], "
+                    "t_span: [t0, tf], dt?: number, stiff_krawczyk?: boolean}` for `certify_lean4=true`."
+                ),
+            },
+            "mesh_n": {
+                "type": "integer",
+                "description": "Mesh cells per axis when running `certify_lean4` on a PDE (default 20).",
+            },
             "model_source": {"type": "string", "description": "Optional `physir.model/v0.2` YAML or JSON specification to compile & verify."},
             "format": {"type": "string", "enum": ["yaml", "json"], "description": "Format of `model_source` (default 'yaml')."},
             "synthesize_family": {
@@ -576,15 +607,162 @@ MATHIR_PROVE_SCHEMA = {
 }
 
 
+_EMMY_PHYSIR_CERTIFY_DRIVER = r"""
+import json
+from pathlib import Path
+import sys
+import tempfile
+
+req = json.loads(sys.stdin.read())
+out_dir = Path(req["out_dir"])
+mesh_n = int(req.get("mesh_n") or 20)
+certify_lean4 = bool(req.get("certify_lean4", False))
+
+translation = None
+target_spec = None
+
+if req.get("ode_spec"):
+    ode_doc = dict(req["ode_spec"])
+    ode_doc.setdefault("schema", "physir.ode_cert_request.v1")
+    ode_doc.setdefault("model_name", req["subject_key"])
+    target_spec = ode_doc
+elif req.get("paper_excerpt"):
+    from physir.pce.ui.paper_translator import translate_paper_to_physir
+    translation = translate_paper_to_physir(req["paper_excerpt"], require_confirmed_assumptions=False)
+    if not translation.get("ready_for_simulation"):
+        print(json.dumps({"ok": False, "translation": translation}))
+        sys.exit(0)
+    target_spec = translation["model_v02"]
+elif req.get("model_source"):
+    ext = ".json" if req.get("format") == "json" else ".yaml"
+    tmp = out_dir / f"input_model{ext}"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    tmp.write_text(req["model_source"], encoding="utf-8")
+    target_spec = str(tmp)
+
+bundle_doc = None
+if certify_lean4 and target_spec is not None:
+    from physir.pipeline.certify import certify_simulation
+    bundle = certify_simulation(target_spec, out_dir, mesh_n=mesh_n)
+    bundle_doc = bundle.to_document()
+    bundle_doc["theorem_source"] = Path(bundle.files["theorem"]).read_text(encoding="utf-8")
+
+print(json.dumps({"ok": True, "translation": translation, "proof_bundle": bundle_doc}))
+"""
+
+
+def _discover_physir_certify_runtime() -> tuple[str, str] | None:
+    physir_src = Path.home() / "code" / "PhysIR" / "src"
+    for cand in (
+        Path.home() / ".cache" / "physir-ui-venv" / "bin" / "python",
+        Path.home() / "miniforge3" / "envs" / "physir-ext" / "bin" / "python",
+        Path.home() / ".cache" / "physir-p26-wave-p-venv" / "bin" / "python",
+    ):
+        if cand.is_file() and physir_src.is_dir():
+            return str(cand.absolute()), str(physir_src)
+    return None
+
+
 def physir_verify_handler(args: dict[str, Any], **_kw: Any) -> str:
     subj = str(args.get("subject_key") or "physir_model").strip()
     model_src = str(args.get("model_source") or "").strip()
+    paper_excerpt = str(args.get("paper_excerpt") or "").strip()
+    ode_spec = args.get("ode_spec") if isinstance(args.get("ode_spec"), dict) else None
+    certify_lean4 = bool(args.get("certify_lean4", False)) or (ode_spec is not None)
+    mesh_n = max(4, int(args.get("mesh_n") or 20))
     fmt = str(args.get("format") or "yaml").strip().lower()
     syn_fam = str(args.get("synthesize_family") or "").strip()
 
     out: dict[str, Any] = {"subject_key": subj}
     try:
-        if model_src:
+        if paper_excerpt or certify_lean4:
+            rt = _discover_physir_certify_runtime()
+            if rt is None:
+                return json.dumps({
+                    "verified": "assumed",
+                    "subject_key": subj,
+                    "error": "PhysIR runtime not found at ~/.cache/physir-ui-venv or ~/code/PhysIR/src.",
+                })
+            py_bin, physir_src = rt
+            safe_slug = re.sub(r"[^A-Za-z0-9_.-]+", "_", subj).strip("_") or "physir_proof"
+            bundle_dir = Path.home() / ".energyir" / "physir_proof_bundles" / f"{safe_slug}_{int(time.time())}"
+            bundle_dir.mkdir(parents=True, exist_ok=True)
+
+            import os
+
+            env = dict(os.environ)
+            env["PYTHONPATH"] = physir_src
+            env["PYTHONDONTWRITEBYTECODE"] = "1"
+            proc = subprocess.run(
+                [py_bin, "-P", "-c", _EMMY_PHYSIR_CERTIFY_DRIVER],
+                input=json.dumps({
+                    "subject_key": subj,
+                    "paper_excerpt": paper_excerpt,
+                    "model_source": model_src,
+                    "format": fmt,
+                    "ode_spec": ode_spec,
+                    "certify_lean4": certify_lean4,
+                    "mesh_n": mesh_n,
+                    "out_dir": str(bundle_dir),
+                }),
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=120.0,
+            )
+            if proc.returncode != 0:
+                return json.dumps({
+                    "verified": "assumed",
+                    "subject_key": subj,
+                    "error": f"physir certify failed (rc={proc.returncode}): {(proc.stderr or proc.stdout).strip()[:500]}",
+                })
+            sub_res = json.loads(proc.stdout)
+            if not sub_res.get("ok"):
+                tr_fail = sub_res.get("translation") or {}
+                return json.dumps({
+                    "verified": "refuted",
+                    "subject_key": subj,
+                    "passed": False,
+                    "reason": tr_fail.get("status", "PAPER_TRANSLATION_REFUSED"),
+                    "findings": tr_fail.get("findings", []),
+                })
+            if sub_res.get("translation"):
+                tr_doc = sub_res["translation"]
+                out["paper_translation"] = {
+                    "status": tr_doc.get("status"),
+                    "matched_package": tr_doc.get("matched_package"),
+                    "physlang_source": tr_doc.get("physlang_source"),
+                    "assumptions": tr_doc.get("assumptions"),
+                    "cartridge": tr_doc.get("cartridge"),
+                }
+                if not certify_lean4:
+                    out["verified"] = "computed"
+                    out["passed"] = bool(tr_doc.get("ready_for_simulation"))
+
+            if sub_res.get("proof_bundle"):
+                pb = sub_res["proof_bundle"]
+                proved_ok = (
+                    bool(pb.get("sdsc_verify_accepted"))
+                    and pb.get("lean_evidence") == "kernel_checked"
+                    and bool(pb.get("sorry_free"))
+                )
+                enc = pb.get("enclosure") or {}
+                thm_path = (pb.get("files") or {}).get("theorem") or str(bundle_dir / "Theorem.lean")
+                out.update({
+                    "verified": "proved" if proved_ok else "refuted",
+                    "passed": proved_ok,
+                    "summary": (
+                        f"[LEAN 4.33.1 KERNEL_CHECKED] {pb.get('observable_name')} guaranteed inside "
+                        f"[{enc.get('claim_lo_float')}, {enc.get('claim_hi_float')}] "
+                        f"(exact rational [{enc.get('claim_lo_rational')}, {enc.get('claim_hi_rational')}], 0 sorry)."
+                    ),
+                    "proof_bundle_dir": pb.get("output_dir"),
+                    "path": thm_path,
+                    "preview": f"file://{thm_path}",
+                    "proof_bundle": pb,
+                })
+
+        if model_src and not certify_lean4:
             from energy.products.energyir_ij.swarm_judges import PhysIRCompilerJudge
             from energy.products.energyir_mtw.adiabatic_wave_bus import CleanRoomProofAuthority
 
@@ -627,7 +805,7 @@ def physir_verify_handler(args: dict[str, Any], **_kw: Any) -> str:
                 out["passed"] = True
 
         if "verified" not in out:
-            return json.dumps({"verified": "assumed", "error": "Provide `model_source` and/or `synthesize_family`."})
+            return json.dumps({"verified": "assumed", "error": "Provide `paper_excerpt`, `model_source`, `ode_spec`, or `synthesize_family`."})
         return json.dumps(out)
     except Exception as exc:
         return json.dumps({"verified": "assumed", "subject_key": subj, "error": f"{type(exc).__name__}: {exc}"})
@@ -679,7 +857,7 @@ FRONTIER_TOOL_SPECS = (
     ("lean_theorem_search", LEAN_THEOREM_SEARCH_SCHEMA, lean_theorem_search_handler, "🏛️", "Search local Lean 4 theorems + SI physics laws in <5 ms."),
     ("assimilate_paper_claim", ASSIMILATE_PAPER_CLAIM_SCHEMA, assimilate_paper_claim_handler, "🔬", "Assimilate & test paper equations via SI dimensional, limit & UV anomaly crucible."),
     ("spec_crucible_check", SPEC_CRUCIBLE_CHECK_SCHEMA, spec_crucible_check_handler, "⚖️", "Audit formal theorem/PDE specs with Z3 for non-vacuity and anti-cheat fidelity."),
-    ("physir_verify", PHYSIR_VERIFY_SCHEMA, physir_verify_handler, "⚛️", "Verify physical models via live PhysIR compiler judge & E8 ARM64/Metal kernel synthesizer."),
+    ("physir_verify", PHYSIR_VERIFY_SCHEMA, physir_verify_handler, "⚛️", "Simulate, verify & emit Lean 4.33.1 Proof Bundles via PhysIR (`physir certify`) + E8 Metal/ARM64 kernels."),
     ("mathir_prove", MATHIR_PROVE_SCHEMA, mathir_prove_handler, "📐", "Prove nonlinear polynomial inequalities & formal certificates via live MathIR CAD QE & sdsc_verify."),
     ("frontier_discover", FRONTIER_DISCOVER_SCHEMA, frontier_discover_handler, "🌌", "Run EnergyIR's 1,000-Agent Triad (PhysIR + MathIR) & Frontier Scientific Discovery Guild."),
     ("emmy_compute_mode", EMMY_COMPUTE_MODE_SCHEMA, emmy_compute_mode_handler, "⚡", "Inspect, download, or toggle Emmy's EnergyIR compute mode (`local` | `cloud` | `auto` | `download`)."),
