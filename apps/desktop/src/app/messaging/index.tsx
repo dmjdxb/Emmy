@@ -9,12 +9,28 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import {
   getMessagingPlatforms,
+  getWhatsAppPairStatus,
   type MessagingEnvVarInfo,
   type MessagingPlatformInfo,
-  updateMessagingPlatform
+  restartGateway,
+  startGateway,
+  startWhatsAppPairing,
+  unlinkWhatsAppPairing,
+  updateMessagingPlatform,
+  type WhatsAppPairStatusResponse
 } from '@/hermes'
 import { type Translations, useI18n } from '@/i18n'
-import { AlertTriangle, ExternalLink, Save, Trash2 } from '@/lib/icons'
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ExternalLink,
+  Link,
+  Loader2,
+  Play,
+  RefreshCw,
+  Save,
+  Trash2
+} from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { notify, notifyError } from '@/store/notifications'
 
@@ -373,6 +389,29 @@ export function MessagingView({ setStatusbarItemGroup: _setStatusbarItemGroup, .
     }
   }
 
+  async function handleStartOrRestartGateway(isRestart: boolean) {
+    setSaving(isRestart ? 'gateway:restart' : 'gateway:start')
+
+    try {
+      if (isRestart) {
+        await restartGateway()
+      } else {
+        await startGateway()
+      }
+      notify({
+        kind: 'success',
+        title: isRestart ? 'Restarting messaging gateway' : 'Starting messaging gateway',
+        message: 'Connecting enabled messaging platforms in the background…'
+      })
+      window.setTimeout(() => void refreshPlatforms(true), 2000)
+      window.setTimeout(() => void refreshPlatforms(true), 5000)
+    } catch (err) {
+      notifyError(err, 'Failed to start messaging gateway')
+    } finally {
+      setSaving(null)
+    }
+  }
+
   return (
     <PageSearchShell
       {...props}
@@ -413,6 +452,8 @@ export function MessagingView({ setStatusbarItemGroup: _setStatusbarItemGroup, .
                     }
                   }))
                 }
+                onGatewayAction={isRestart => void handleStartOrRestartGateway(isRestart)}
+                onRefresh={() => void refreshPlatforms(true)}
                 onSave={() => void handleSave(selected)}
                 onToggle={enabled => void handleToggle(selected, enabled)}
                 platform={selected}
@@ -459,6 +500,8 @@ function PlatformDetail({
   edits,
   onClear,
   onEdit,
+  onGatewayAction,
+  onRefresh,
   onSave,
   onToggle,
   platform,
@@ -467,6 +510,8 @@ function PlatformDetail({
   edits: Record<string, string>
   onClear: (key: string) => void
   onEdit: (key: string, value: string) => void
+  onGatewayAction: (isRestart: boolean) => void
+  onRefresh: () => void
   onSave: () => void
   onToggle: (enabled: boolean) => void
   platform: MessagingPlatformInfo
@@ -482,6 +527,7 @@ function PlatformDetail({
   const advancedFields = platform.env_vars.filter(field => !field.required && fieldCopy(field, m).advanced)
   const hiddenCount = advancedFields.length
   const isSavingEnv = saving === `env:${platform.id}`
+  const isStartingGateway = saving === 'gateway:start' || saving === 'gateway:restart'
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -500,6 +546,34 @@ function PlatformDetail({
                   {platform.configured ? m.credentialsSet : m.needsSetup}
                 </SetupPill>
                 {!platform.gateway_running && <SetupPill active={false}>{m.gatewayStopped}</SetupPill>}
+                {!platform.gateway_running ? (
+                  <Button
+                    disabled={isStartingGateway}
+                    onClick={() => onGatewayAction(false)}
+                    size="sm"
+                    variant="outline"
+                  >
+                    {isStartingGateway ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
+                    Start messaging gateway
+                  </Button>
+                ) : (
+                  platform.enabled &&
+                  platform.state !== 'connected' && (
+                    <Button
+                      disabled={isStartingGateway}
+                      onClick={() => onGatewayAction(true)}
+                      size="sm"
+                      variant="outline"
+                    >
+                      {isStartingGateway ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <RefreshCw className="size-3.5" />
+                      )}
+                      Restart messaging gateway
+                    </Button>
+                  )
+                )}
               </div>
               <PlatformHint platform={platform} />
             </div>
@@ -511,6 +585,8 @@ function PlatformDetail({
               <span>{platform.error_message}</span>
             </div>
           )}
+
+          {platform.id === 'whatsapp' && <WhatsAppQrPairCard onPaired={onRefresh} />}
 
           <section>
             <SectionTitle>{m.getCredentials}</SectionTitle>
@@ -724,23 +800,188 @@ function MessagingField({
   )
 }
 
+function WhatsAppQrPairCard({ onPaired }: { onPaired: () => void }) {
+  const [status, setStatus] = useState<WhatsAppPairStatusResponse | null>(null)
+  const [mode, setMode] = useState<'self-chat' | 'bot'>('self-chat')
+  const [busy, setBusy] = useState(false)
+  const [polling, setPolling] = useState(false)
+
+  const loadStatus = useCallback(async () => {
+    try {
+      const res = await getWhatsAppPairStatus()
+      setStatus(res)
+      if (res.mode === 'bot' || res.mode === 'self-chat') {
+        setMode(res.mode)
+      }
+      if (res.connected || res.paired) {
+        setPolling(false)
+        onPaired()
+      }
+    } catch {
+      // Ignore transient poll errors while bridge starts
+    }
+  }, [onPaired])
+
+  useEffect(() => {
+    void loadStatus()
+  }, [loadStatus])
+
+  useEffect(() => {
+    if (!polling) {
+      return
+    }
+    const id = window.setInterval(() => {
+      void loadStatus()
+    }, 2500)
+    return () => window.clearInterval(id)
+  }, [polling, loadStatus])
+
+  async function handleStartPair(reset = false) {
+    setBusy(true)
+    try {
+      const res = await startWhatsAppPairing({ mode, reset })
+      setStatus(res)
+      setPolling(!res.connected)
+      if (res.connected || res.paired) {
+        onPaired()
+      }
+    } catch (err) {
+      notifyError(err, 'Failed to start WhatsApp QR pairing')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleUnlink() {
+    setBusy(true)
+    try {
+      await unlinkWhatsAppPairing()
+      setPolling(false)
+      await loadStatus()
+      onPaired()
+      notify({
+        kind: 'success',
+        title: 'WhatsApp unlinked',
+        message: 'Saved WhatsApp session cleared. You can link a new device anytime.'
+      })
+    } catch (err) {
+      notifyError(err, 'Failed to unlink WhatsApp')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const isPaired = Boolean(status?.paired || status?.connected)
+
+  return (
+    <section className="rounded-xl border border-(--ui-stroke-tertiary) bg-(--ui-bg-quinary) p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <SectionTitle>Link WhatsApp Device (QR Code)</SectionTitle>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">
+            {isPaired
+              ? mode === 'self-chat'
+                ? 'WhatsApp is linked in Personal Number (Self-Chat) mode. Open WhatsApp → "Message Yourself" (You) to chat with Emmy.'
+                : 'WhatsApp is linked in Separate Bot Number mode. Send a message from your Allowed WhatsApp users number to chat with Emmy.'
+              : 'Choose how you want to message Emmy, click Generate QR Code, and scan from WhatsApp → Settings → Linked Devices → Link a Device.'}
+          </p>
+        </div>
+        {isPaired && (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
+            <CheckCircle2 className="size-3.5" />
+            {status?.user ? `Linked (${status.user.split(':')[0]?.split('@')[0]})` : 'Device linked'}
+          </span>
+        )}
+      </div>
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          className={cn(
+            'rounded-lg border px-3 py-1.5 text-left text-xs transition-colors',
+            mode === 'self-chat'
+              ? 'border-primary bg-primary/10 text-foreground'
+              : 'border-(--ui-stroke-tertiary) text-muted-foreground hover:text-foreground'
+          )}
+          onClick={() => setMode('self-chat')}
+          type="button"
+        >
+          <div className="font-semibold">Personal Number (Message Yourself)</div>
+          <div className="text-[0.68rem] opacity-80">Scan with your own phone · chat in &ldquo;Message Yourself&rdquo;</div>
+        </button>
+        <button
+          className={cn(
+            'rounded-lg border px-3 py-1.5 text-left text-xs transition-colors',
+            mode === 'bot'
+              ? 'border-primary bg-primary/10 text-foreground'
+              : 'border-(--ui-stroke-tertiary) text-muted-foreground hover:text-foreground'
+          )}
+          onClick={() => setMode('bot')}
+          type="button"
+        >
+          <div className="font-semibold">Separate Bot Number</div>
+          <div className="text-[0.68rem] opacity-80">Scan with a 2nd WhatsApp / Business number · DM Emmy directly</div>
+        </button>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {!isPaired ? (
+          <Button disabled={busy} onClick={() => void handleStartPair(false)} size="sm">
+            {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Link className="size-3.5" />}
+            {polling ? 'Refresh QR Code' : 'Generate WhatsApp QR Code'}
+          </Button>
+        ) : (
+          <>
+            <Button disabled={busy} onClick={() => void handleStartPair(true)} size="sm" variant="outline">
+              {busy ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+              Re-link with new QR
+            </Button>
+            <Button disabled={busy} onClick={() => void handleUnlink()} size="sm" variant="ghost">
+              <Trash2 className="size-3.5" />
+              Unlink WhatsApp
+            </Button>
+          </>
+        )}
+      </div>
+
+      {!isPaired && status?.qr_data_url && (
+        <div className="mt-4 flex flex-col items-center gap-3 rounded-xl border border-(--ui-stroke-tertiary) bg-background p-4 sm:flex-row">
+          <img
+            alt="WhatsApp Pairing QR Code"
+            className="size-52 shrink-0 rounded-lg border border-(--ui-stroke-tertiary) bg-white p-1"
+            src={status.qr_data_url}
+          />
+          <div className="space-y-1.5 text-xs leading-5 text-muted-foreground">
+            <div className="font-semibold text-foreground">Scan with WhatsApp on your phone:</div>
+            <div>1. Open WhatsApp on your phone</div>
+            <div>
+              2. Tap <strong>Settings → Linked Devices → Link a Device</strong>
+            </div>
+            <div>3. Point your camera at this QR code</div>
+            <div className="pt-1 text-[0.7rem] text-primary">
+              QR refreshes automatically · Messaging gateway starts automatically once scanned.
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return <h4 className="text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{children}</h4>
 }
 
 function PlatformHint({ platform }: { platform: MessagingPlatformInfo }) {
-  const { t } = useI18n()
-
   if (!platform.enabled || platform.state === 'connected') {
     return null
   }
 
   const hint =
     platform.state === 'pending_restart'
-      ? t.messaging.hintPendingRestart
+      ? 'Click "Restart messaging gateway" above to apply your updated settings.'
       : platform.gateway_running
         ? null
-        : t.messaging.hintGatewayStopped
+        : 'Click "Start messaging gateway" above to connect.'
 
   return hint ? <p className="mt-2 text-xs leading-5 text-muted-foreground">{hint}</p> : null
 }

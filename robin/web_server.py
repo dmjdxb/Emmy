@@ -3121,10 +3121,18 @@ def _messaging_platform_payload(
             platform_id
         )
         enabled = bool(platform_config and platform_config.enabled)
-        configured = bool(
-            platform_config
-            and gateway_config._is_platform_connected(platform, platform_config)
-        )
+        if platform_id == "whatsapp":
+            from gateway.platforms.whatsapp import resolve_whatsapp_session_dir
+
+            _wa_sess = resolve_whatsapp_session_dir(
+                platform_config.extra.get("session_path") if platform_config else None
+            )
+            configured = (_wa_sess / "creds.json").exists()
+        else:
+            configured = bool(
+                platform_config
+                and gateway_config._is_platform_connected(platform, platform_config)
+            )
         home_channel = (
             platform_config.home_channel.to_dict()
             if platform_config and platform_config.home_channel
@@ -3513,6 +3521,234 @@ async def cancel_telegram_onboarding(pairing_id: str):
     with _telegram_onboarding_lock:
         _telegram_onboarding_pairings.pop(pairing_id, None)
     return {"ok": True}
+
+
+class WhatsAppPairRequest(BaseModel):
+    mode: Optional[str] = None
+    reset: bool = False
+
+
+_whatsapp_pair_lock = threading.RLock()
+_whatsapp_auto_gateway_started = False
+
+
+def _query_whatsapp_bridge_qr(port: int = 3000) -> dict[str, Any] | None:
+    try:
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/qr",
+            headers={"Accept": "application/json"},
+            method="GET",
+        )
+        with urllib.request.urlopen(req, timeout=2.0) as resp:
+            raw = resp.read().decode("utf-8")
+            data = json.loads(raw)
+            return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def _build_whatsapp_pair_status(*, auto_start_gateway: bool = False) -> dict[str, Any]:
+    global _whatsapp_auto_gateway_started
+    from gateway.platforms.whatsapp import resolve_whatsapp_session_dir
+
+    session_dir = resolve_whatsapp_session_dir()
+    paired = (session_dir / "creds.json").exists()
+    bridge = _query_whatsapp_bridge_qr(3000) or {}
+    connected = bool(bridge.get("connected"))
+    status = str(bridge.get("status") or ("paired" if paired else "idle"))
+    gateway_running = get_running_pid() is not None
+    env_on_disk = load_env()
+    mode = str(
+        bridge.get("mode")
+        or env_on_disk.get("WHATSAPP_MODE")
+        or os.getenv("WHATSAPP_MODE")
+        or "self-chat"
+    )
+
+    gateway_auto_triggered = False
+    if auto_start_gateway and (connected or paired) and not gateway_running:
+        with _whatsapp_pair_lock:
+            if not _whatsapp_auto_gateway_started:
+                try:
+                    _write_platform_enabled("whatsapp", True)
+                    save_env_value("WHATSAPP_ENABLED", "true")
+                    _spawn_hermes_action(["gateway", "start"], "gateway-start")
+                    _whatsapp_auto_gateway_started = True
+                    gateway_auto_triggered = True
+                except Exception:
+                    _log.exception("Failed auto-starting messaging gateway after WhatsApp pairing")
+    elif gateway_running:
+        _whatsapp_auto_gateway_started = False
+
+    return {
+        "ok": True,
+        "status": status,
+        "paired": paired or connected,
+        "connected": connected,
+        "qr_data_url": bridge.get("qrDataUrl"),
+        "qr_updated_at": bridge.get("qrUpdatedAt"),
+        "user": bridge.get("user"),
+        "mode": mode,
+        "pair_url": "http://127.0.0.1:3000/pair",
+        "gateway_running": gateway_running,
+        "gateway_auto_triggered": gateway_auto_triggered,
+    }
+
+
+def _start_whatsapp_pairing_sync(mode: Optional[str], reset: bool) -> dict[str, Any]:
+    global _whatsapp_auto_gateway_started
+    from gateway.platforms.whatsapp import (
+        _extra_node_search_dirs,
+        _kill_port_process,
+        _kill_stale_bridge_by_pidfile,
+        _write_bridge_pidfile,
+        resolve_node_bin,
+        resolve_npm_bin,
+        resolve_whatsapp_session_dir,
+    )
+
+    node_bin = resolve_node_bin()
+    if not node_bin:
+        raise HTTPException(
+            status_code=400,
+            detail="Node.js is required for WhatsApp pairing. Install Node.js (https://nodejs.org) and try again.",
+        )
+
+    bridge_dir = PROJECT_ROOT / "scripts" / "whatsapp-bridge"
+    bridge_script = bridge_dir / "bridge.js"
+    if not bridge_script.exists():
+        raise HTTPException(
+            status_code=500,
+            detail=f"WhatsApp bridge script not found at {bridge_script}",
+        )
+
+    if mode and mode.strip() in {"self-chat", "bot"}:
+        save_env_value("WHATSAPP_MODE", mode.strip())
+    env_on_disk = load_env()
+    effective_mode = (
+        (mode.strip() if mode and mode.strip() in {"self-chat", "bot"} else None)
+        or env_on_disk.get("WHATSAPP_MODE")
+        or os.getenv("WHATSAPP_MODE")
+        or "self-chat"
+    )
+    save_env_value("WHATSAPP_ENABLED", "true")
+    _write_platform_enabled("whatsapp", True)
+
+    sub_env = os.environ.copy()
+    sub_env.update(env_on_disk)
+    sub_env["PATH"] = os.pathsep.join(
+        dict.fromkeys([*_extra_node_search_dirs(), *(sub_env.get("PATH", "").split(os.pathsep))])
+    )
+
+    if not (bridge_dir / "node_modules" / "qrcode").exists() or not (bridge_dir / "node_modules" / "@whiskeysockets").exists():
+        npm_bin = resolve_npm_bin()
+        if not npm_bin:
+            raise HTTPException(
+                status_code=400,
+                detail="npm was not found on PATH. Install Node.js / npm and try again.",
+            )
+        proc_npm = subprocess.run(
+            [npm_bin, "install", "--no-fund", "--no-audit"],
+            cwd=str(bridge_dir),
+            env=sub_env,
+            capture_output=True,
+            text=True,
+            timeout=240,
+        )
+        if proc_npm.returncode != 0:
+            err_tail = "\n".join((proc_npm.stderr or proc_npm.stdout or "").splitlines()[-15:])
+            raise HTTPException(
+                status_code=500,
+                detail=f"WhatsApp bridge npm install failed: {err_tail}",
+            )
+
+    session_dir = resolve_whatsapp_session_dir()
+    if reset:
+        _kill_stale_bridge_by_pidfile(session_dir)
+        _kill_port_process(3000)
+        shutil.rmtree(session_dir, ignore_errors=True)
+        _whatsapp_auto_gateway_started = False
+
+    session_dir.mkdir(parents=True, exist_ok=True)
+    existing = _query_whatsapp_bridge_qr(3000)
+    if existing is None:
+        _kill_stale_bridge_by_pidfile(session_dir)
+        _kill_port_process(3000)
+        bridge_log = session_dir.parent / "bridge.log"
+        bridge_log.parent.mkdir(parents=True, exist_ok=True)
+        log_fh = open(bridge_log, "ab", buffering=0)
+        popen_kwargs: Dict[str, Any] = {
+            "cwd": str(bridge_dir),
+            "stdin": subprocess.DEVNULL,
+            "stdout": log_fh,
+            "stderr": subprocess.STDOUT,
+            "env": sub_env,
+        }
+        if sys.platform == "win32":
+            popen_kwargs["creationflags"] = (
+                subprocess.CREATE_NEW_PROCESS_GROUP  # type: ignore[attr-defined]
+                | getattr(subprocess, "DETACHED_PROCESS", 0)
+            )
+        else:
+            popen_kwargs["start_new_session"] = True
+        proc = subprocess.Popen(
+            [
+                node_bin,
+                str(bridge_script),
+                "--port",
+                "3000",
+                "--session",
+                str(session_dir),
+                "--mode",
+                effective_mode,
+            ],
+            **popen_kwargs,
+        )
+        log_fh.close()
+        _write_bridge_pidfile(session_dir, proc.pid)
+
+    deadline = time.time() + 12.0
+    while time.time() < deadline:
+        snap = _query_whatsapp_bridge_qr(3000)
+        if snap and (snap.get("qrDataUrl") or snap.get("connected")):
+            break
+        time.sleep(0.5)
+
+    return _build_whatsapp_pair_status(auto_start_gateway=True)
+
+
+@app.get("/api/messaging/whatsapp/pair")
+async def get_whatsapp_pair_status():
+    return await asyncio.to_thread(_build_whatsapp_pair_status, auto_start_gateway=True)
+
+
+@app.post("/api/messaging/whatsapp/pair")
+async def start_whatsapp_pair(body: Optional[WhatsAppPairRequest] = None):
+    req_mode = body.mode if body else None
+    req_reset = bool(body.reset) if body else False
+    return await asyncio.to_thread(_start_whatsapp_pairing_sync, req_mode, req_reset)
+
+
+@app.delete("/api/messaging/whatsapp/pair")
+async def unlink_whatsapp_pair():
+    global _whatsapp_auto_gateway_started
+    from gateway.platforms.whatsapp import (
+        _kill_port_process,
+        _kill_stale_bridge_by_pidfile,
+        resolve_whatsapp_session_dir,
+    )
+
+    def _unlink_sync() -> dict[str, Any]:
+        global _whatsapp_auto_gateway_started
+        session_dir = resolve_whatsapp_session_dir()
+        _kill_stale_bridge_by_pidfile(session_dir)
+        _kill_port_process(3000)
+        shutil.rmtree(session_dir, ignore_errors=True)
+        session_dir.mkdir(parents=True, exist_ok=True)
+        _whatsapp_auto_gateway_started = False
+        return {"ok": True, "paired": False}
+
+    return await asyncio.to_thread(_unlink_sync)
 
 
 @app.get("/api/messaging/platforms")

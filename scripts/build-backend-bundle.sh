@@ -80,6 +80,12 @@ rm -f "$VENV_DIR"/lib/python*/EXTERNALLY-MANAGED 2>/dev/null || true
 # does NOT reduce functionality.
 "$VENV_PY" -m pip install --break-system-packages "${AGENT_DIR}[all]"
 
+# 3b) Pre-bundle WhatsApp bridge Node dependencies so in-app QR pairing launches instantly.
+if command -v npm >/dev/null 2>&1 && [ -f "$AGENT_DIR/scripts/whatsapp-bridge/package.json" ]; then
+  echo "[bundle] pre-installing WhatsApp bridge dependencies..."
+  npm --prefix "$AGENT_DIR/scripts/whatsapp-bridge" install --omit=dev --no-audit --no-fund
+fi
+
 # 4) Smoke-test: the interpreter must import the agent entry module offline.
 echo "[bundle] smoke test..."
 ( cd "$AGENT_DIR" && "$VENV_PY" -c "import robin.main; print('[bundle] robin import OK')" )

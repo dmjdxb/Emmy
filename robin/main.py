@@ -2325,7 +2325,8 @@ def cmd_whatsapp(args):
         print("✓ Bridge dependencies already installed")
 
     # ── Step 5: Check for existing session ───────────────────────────────
-    session_dir = get_hermes_home() / "whatsapp" / "session"
+    from gateway.platforms.whatsapp import resolve_whatsapp_session_dir
+    session_dir = resolve_whatsapp_session_dir()
     session_dir.mkdir(parents=True, exist_ok=True)
 
     if (session_dir / "creds.json").exists():

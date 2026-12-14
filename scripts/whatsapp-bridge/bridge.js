@@ -28,6 +28,7 @@ import { randomBytes } from 'crypto';
 import { execSync } from 'child_process';
 import { tmpdir } from 'os';
 import qrcode from 'qrcode-terminal';
+import QRCodeImage from 'qrcode';
 import { matchesAllowedUser, parseAllowedUsers } from './allowlist.js';
 
 // Parse CLI args
@@ -176,6 +177,11 @@ const MAX_RECENT_IDS = 50;
 
 let sock = null;
 let connectionState = 'disconnected';
+let lastQr = null;
+let lastQrDataUrl = null;
+let lastQrUpdatedAt = null;
+let pairedUser = null;
+const QR_PNG_PATH = path.join(path.dirname(SESSION_DIR), 'whatsapp_pair_qr.png');
 
 async function startSocket() {
   const { state, saveCreds } = await useMultiFileAuthState(SESSION_DIR);
@@ -200,10 +206,19 @@ async function startSocket() {
 
   sock.ev.on('creds.update', () => { saveCreds(); lidToPhone = buildLidMap(); });
 
-  sock.ev.on('connection.update', (update) => {
+  sock.ev.on('connection.update', async (update) => {
     const { connection, lastDisconnect, qr } = update;
 
     if (qr) {
+      connectionState = 'qr_ready';
+      lastQr = qr;
+      lastQrUpdatedAt = new Date().toISOString();
+      try {
+        lastQrDataUrl = await QRCodeImage.toDataURL(qr, { width: 320, margin: 2 });
+        await QRCodeImage.toFile(QR_PNG_PATH, qr, { width: 360, margin: 2 });
+      } catch (qrErr) {
+        console.warn('[bridge] QR image render warning:', qrErr?.message || qrErr);
+      }
       console.log('\n📱 Scan this QR code with WhatsApp on your phone:\n');
       qrcode.generate(qr, { small: true });
       console.log('\nWaiting for scan...\n');
@@ -214,6 +229,9 @@ async function startSocket() {
       connectionState = 'disconnected';
 
       if (reason === DisconnectReason.loggedOut) {
+        lastQr = null;
+        lastQrDataUrl = null;
+        pairedUser = null;
         console.log('❌ Logged out. Delete session and restart to re-authenticate.');
         process.exit(1);
       } else {
@@ -227,6 +245,12 @@ async function startSocket() {
       }
     } else if (connection === 'open') {
       connectionState = 'connected';
+      lastQr = null;
+      lastQrDataUrl = null;
+      pairedUser = sock?.user?.id || null;
+      try {
+        if (existsSync(QR_PNG_PATH)) unlinkSync(QR_PNG_PATH);
+      } catch {}
       console.log('✅ WhatsApp connected!');
       if (PAIR_ONLY) {
         console.log('✅ Pairing complete. Credentials saved.');
@@ -698,9 +722,91 @@ app.get('/chat/:id', async (req, res) => {
 app.get('/health', (req, res) => {
   res.json({
     status: connectionState,
+    connected: connectionState === 'connected',
+    user: pairedUser || sock?.user?.id || null,
+    mode: WHATSAPP_MODE,
     queueLength: messageQueue.length,
     uptime: process.uptime(),
   });
+});
+
+// QR pairing status for Emmy Desktop UI
+app.get('/qr', (req, res) => {
+  res.json({
+    status: connectionState,
+    connected: connectionState === 'connected',
+    qr: lastQr,
+    qrDataUrl: lastQrDataUrl,
+    qrUpdatedAt: lastQrUpdatedAt,
+    user: pairedUser || sock?.user?.id || null,
+    mode: WHATSAPP_MODE,
+  });
+});
+
+// Self-refreshing local QR pairing page (http://127.0.0.1:3000/pair)
+app.get('/pair', (req, res) => {
+  res.type('html').send(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Link WhatsApp to Emmy</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f7f7f5; color: #16211c; margin: 0; display: flex; min-height: 100vh; align-items: center; justify-content: center; }
+    .card { background: #fff; border: 1px solid #dfe5e1; border-radius: 18px; max-width: 440px; width: 92%; padding: 28px; box-shadow: 0 12px 32px rgba(18, 43, 30, 0.08); text-align: center; }
+    .brand { color: #2b7a52; font-weight: 700; letter-spacing: 0.14em; font-size: 13px; text-transform: uppercase; }
+    h1 { font-size: 21px; margin: 8px 0 6px; }
+    p { font-size: 13.5px; color: #526059; line-height: 1.5; margin: 6px 0; }
+    .qr-box { margin: 18px auto; width: 280px; height: 280px; border-radius: 14px; border: 1px solid #e3e8e5; display: flex; align-items: center; justify-content: center; background: #fafbfa; }
+    .qr-box img { width: 264px; height: 264px; display: block; }
+    .pill { display: inline-block; padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #eef5f1; color: #2b7a52; margin-top: 6px; }
+    .steps { text-align: left; background: #f6f9f7; border-radius: 12px; padding: 12px 16px; margin-top: 14px; font-size: 13px; color: #2c3a33; line-height: 1.6; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand">Emmy · WhatsApp Bridge</div>
+    <h1 id="title">Link WhatsApp via QR Code</h1>
+    <div id="badge" class="pill">Preparing QR code…</div>
+    <div class="qr-box" id="qrBox"><span style="font-size:13px;color:#6c7a73">Connecting to WhatsApp…</span></div>
+    <div class="steps" id="steps">
+      1. Open <b>WhatsApp</b> on your phone<br/>
+      2. Tap <b>Settings → Linked Devices → Link a Device</b><br/>
+      3. Point your camera at this QR code (auto-refreshes live)
+    </div>
+    <p id="hint"></p>
+  </div>
+  <script>
+    async function poll() {
+      try {
+        const r = await fetch('/qr', { cache: 'no-store' });
+        const d = await r.json();
+        const box = document.getElementById('qrBox');
+        const badge = document.getElementById('badge');
+        const title = document.getElementById('title');
+        const hint = document.getElementById('hint');
+        if (d.connected) {
+          title.textContent = 'WhatsApp Connected to Emmy!';
+          badge.textContent = 'Connected' + (d.user ? ' · ' + d.user.split(':')[0].split('@')[0] : '');
+          box.innerHTML = '<div style="font-size:56px">✅</div>';
+          hint.textContent = d.mode === 'self-chat'
+            ? 'Mode: Personal Number (self-chat). Open WhatsApp → "Message Yourself" (You) and send Emmy a message!'
+            : 'Mode: Bot Number. Send a WhatsApp message from your allowed phone number to start chatting with Emmy!';
+          return;
+        }
+        if (d.qrDataUrl) {
+          badge.textContent = 'Ready to scan (auto-refreshing)';
+          box.innerHTML = '<img alt="WhatsApp QR Code" src="' + d.qrDataUrl + '" />';
+        } else {
+          badge.textContent = 'Status: ' + (d.status || 'starting');
+        }
+      } catch (e) {}
+      setTimeout(poll, 2000);
+    }
+    poll();
+  </script>
+</body>
+</html>`);
 });
 
 // Start

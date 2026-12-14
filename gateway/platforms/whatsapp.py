@@ -29,9 +29,62 @@ _IS_WINDOWS = platform.system() == "Windows"
 from pathlib import Path
 from typing import Dict, Optional, Any
 
-from hermes_constants import get_hermes_dir
+from hermes_constants import get_hermes_dir, get_hermes_home
 
 logger = logging.getLogger(__name__)
+
+
+def _extra_node_search_dirs() -> list[str]:
+    """Common Node.js / npm install directories often missing from macOS GUI / launchd PATH."""
+    home = Path.home()
+    candidates: list[Path] = [
+        Path("/opt/homebrew/bin"),
+        Path("/usr/local/bin"),
+        home / ".npm-global" / "bin",
+        home / ".volta" / "bin",
+        home / ".fnm" / "current" / "bin",
+        home / ".asdf" / "shims",
+        home / ".local" / "share" / "mise" / "shims",
+    ]
+    nvm_dir = home / ".nvm" / "versions" / "node"
+    if nvm_dir.is_dir():
+        for ver_dir in sorted(nvm_dir.iterdir(), reverse=True):
+            bin_dir = ver_dir / "bin"
+            if bin_dir.is_dir():
+                candidates.append(bin_dir)
+                break
+    if _IS_WINDOWS:
+        candidates.append(Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "nodejs")
+    return [str(p) for p in candidates if p.is_dir()]
+
+
+def resolve_node_bin() -> Optional[str]:
+    """Locate ``node`` binary across current PATH and common GUI/Homebrew/NVM install paths."""
+    search_path = os.pathsep.join(
+        dict.fromkeys([*(os.environ.get("PATH", "").split(os.pathsep)), *_extra_node_search_dirs()])
+    )
+    return shutil.which("node", path=search_path)
+
+
+def resolve_npm_bin() -> Optional[str]:
+    """Locate ``npm`` binary across current PATH and common GUI/Homebrew/NVM install paths."""
+    search_path = os.pathsep.join(
+        dict.fromkeys([*(os.environ.get("PATH", "").split(os.pathsep)), *_extra_node_search_dirs()])
+    )
+    return shutil.which("npm", path=search_path)
+
+
+def resolve_whatsapp_session_dir(explicit: Optional[str | Path] = None) -> Path:
+    """Return canonical WhatsApp session directory, preserving any legacy paired session."""
+    if explicit:
+        return Path(explicit).expanduser()
+    canonical = Path(get_hermes_dir("platforms/whatsapp/session", "whatsapp/session"))
+    if (canonical / "creds.json").exists():
+        return canonical
+    legacy = get_hermes_home() / "whatsapp" / "session"
+    if (legacy / "creds.json").exists():
+        return legacy
+    return canonical
 
 
 def _kill_port_process(port: int) -> None:
@@ -197,10 +250,8 @@ def check_whatsapp_requirements() -> bool:
     
     WhatsApp requires a Node.js bridge for most implementations.
     """
-    # Check for Node.js.  Resolve via shutil.which so we respect PATHEXT
-    # (node.exe vs node) and get a meaningful "not installed" signal
-    # instead of spawning a cmd flash on Windows.
-    _node = shutil.which("node")
+    # Check for Node.js across PATH + GUI/Homebrew/NVM fallback dirs.
+    _node = resolve_node_bin()
     if not _node:
         return False
     try:
@@ -255,10 +306,9 @@ class WhatsAppAdapter(BasePlatformAdapter):
             "bridge_script",
             str(self._DEFAULT_BRIDGE_DIR / "bridge.js"),
         )
-        self._session_path: Path = Path(config.extra.get(
-            "session_path",
-            get_hermes_dir("platforms/whatsapp/session", "whatsapp/session")
-        ))
+        self._session_path: Path = resolve_whatsapp_session_dir(
+            config.extra.get("session_path")
+        )
         self._reply_prefix: Optional[str] = config.extra.get("reply_prefix")
         self._dm_policy = str(config.extra.get("dm_policy") or os.getenv("WHATSAPP_DM_POLICY", "open")).strip().lower()
         self._allow_from = self._coerce_allow_list(config.extra.get("allow_from") or config.extra.get("allowFrom"))
@@ -593,7 +643,11 @@ class WhatsAppAdapter(BasePlatformAdapter):
                 # Resolve npm path so Windows can execute the .cmd shim.
                 # shutil.which honours PATHEXT; on POSIX it returns the
                 # plain executable path.
-                _npm_bin = shutil.which("npm") or "npm"
+                _npm_bin = resolve_npm_bin() or "npm"
+                _npm_env = os.environ.copy()
+                _npm_env["PATH"] = os.pathsep.join(
+                    dict.fromkeys([*_extra_node_search_dirs(), *(_npm_env.get("PATH", "").split(os.pathsep))])
+                )
                 try:
                     # Read timeout from environment variable, default to 300 seconds (5 minutes)
                     # to accommodate slower systems like Unraid NAS
@@ -601,6 +655,7 @@ class WhatsAppAdapter(BasePlatformAdapter):
                     install_result = subprocess.run(
                         [_npm_bin, "install", "--silent"],
                         cwd=str(bridge_dir),
+                        env=_npm_env,
                         capture_output=True,
                         text=True,
                         timeout=npm_install_timeout,
@@ -656,12 +711,16 @@ class WhatsAppAdapter(BasePlatformAdapter):
             # Pass WHATSAPP_REPLY_PREFIX from config.yaml so the Node bridge
             # can use it without the user needing to set a separate env var.
             bridge_env = os.environ.copy()
+            bridge_env["PATH"] = os.pathsep.join(
+                dict.fromkeys([*_extra_node_search_dirs(), *(bridge_env.get("PATH", "").split(os.pathsep))])
+            )
             if self._reply_prefix is not None:
                 bridge_env["WHATSAPP_REPLY_PREFIX"] = self._reply_prefix
 
+            _node_bin = resolve_node_bin() or "node"
             self._bridge_process = subprocess.Popen(
                 [
-                    "node",
+                    _node_bin,
                     str(bridge_path),
                     "--port", str(self._bridge_port),
                     "--session", str(self._session_path),

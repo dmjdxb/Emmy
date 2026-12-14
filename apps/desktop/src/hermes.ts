@@ -460,6 +460,44 @@ export function updateMessagingPlatform(
   })
 }
 
+export interface WhatsAppPairStatusResponse {
+  ok: boolean
+  status: string
+  paired: boolean
+  connected: boolean
+  qr_data_url?: string | null
+  qr_updated_at?: string | null
+  user?: string | null
+  mode: string
+  pair_url?: string
+  gateway_running: boolean
+  gateway_auto_triggered?: boolean
+}
+
+export function getWhatsAppPairStatus(): Promise<WhatsAppPairStatusResponse> {
+  return window.hermesDesktop.api<WhatsAppPairStatusResponse>({
+    path: '/api/messaging/whatsapp/pair'
+  })
+}
+
+export function startWhatsAppPairing(body?: {
+  mode?: string
+  reset?: boolean
+}): Promise<WhatsAppPairStatusResponse> {
+  return window.hermesDesktop.api<WhatsAppPairStatusResponse>({
+    path: '/api/messaging/whatsapp/pair',
+    method: 'POST',
+    body: body ?? {}
+  })
+}
+
+export function unlinkWhatsAppPairing(): Promise<{ ok: boolean; paired: boolean }> {
+  return window.hermesDesktop.api<{ ok: boolean; paired: boolean }>({
+    path: '/api/messaging/whatsapp/pair',
+    method: 'DELETE'
+  })
+}
+
 export function testMessagingPlatform(platformId: string): Promise<MessagingPlatformTestResponse> {
   return window.hermesDesktop.api<MessagingPlatformTestResponse>({
     path: `/api/messaging/platforms/${encodeURIComponent(platformId)}/test`,
@@ -632,6 +670,20 @@ export function setModelAssignment(body: ModelAssignmentRequest): Promise<ModelA
     path: '/api/model/set',
     method: 'POST',
     body
+  })
+}
+
+export function startGateway(): Promise<ActionResponse> {
+  return window.hermesDesktop.api<ActionResponse>({
+    path: '/api/gateway/start',
+    method: 'POST'
+  })
+}
+
+export function stopGateway(): Promise<ActionResponse> {
+  return window.hermesDesktop.api<ActionResponse>({
+    path: '/api/gateway/stop',
+    method: 'POST'
   })
 }
 

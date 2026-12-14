@@ -1,19 +1,26 @@
-"""On-Device Local Screenshot & Image Perception for Emmy (`macOS Apple Vision + Pillow`).
+"""Cross-Platform On-Device Local Screenshot & Image Perception for Emmy (`macOS + Windows + Linux`).
 
 Enables 100% local, zero-cloud, zero-extra-VRAM screenshot, chart, UI, equation, and document
-image inspection when Emmy runs in Local EnergyIR 35B mode (`http://127.0.0.1:8765/v1`):
-  - Uses Apple's hardware Neural Engine `Vision` framework (`pyobjc-framework-Vision`):
-    - `VNRecognizeTextRequest` (`.Accurate`) with top-to-bottom, left-to-right spatial sorting
-      so tables, multi-column UIs, slides, and screenshots retain exact reading layout.
+image inspection when Emmy runs in Local mode (`http://127.0.0.1:8765/v1` or offline):
+  - **macOS**: Apple Neural Engine `Vision` framework (`pyobjc-framework-Vision`):
+    - `VNRecognizeTextRequest` (`.Accurate`) with top-to-bottom, left-to-right spatial sorting.
     - `VNClassifyImageRequest` scene/content taxonomy tags.
-  - Uses `Pillow` (`PIL.Image`) on all platforms (macOS, Linux, Windows) for resolution,
-    aspect ratio, mode, and dominant color palette extraction.
+  - **Windows 10/11**: Built-in Windows WinRT `Windows.Media.Ocr.OcrEngine` (ships natively on every
+    Windows 10/11 PC — zero extra downloads) via headless PowerShell WinRT invocation.
+  - **Linux & Cross-Platform Fallbacks**: `rapidocr_onnxruntime` (if installed) or `tesseract` CLI OCR.
+  - **All Platforms**: `Pillow` (`PIL.Image`) for resolution, aspect ratio, color mode, and dominant
+    hex palette extraction (plus native multimodal cloud pass-through when `/compute cloud` is active).
 """
 
 from __future__ import annotations
 
 import base64
+import json
+import os
 from pathlib import Path
+import shutil
+import subprocess
+import sys
 import tempfile
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -102,6 +109,110 @@ def _apple_vision_ocr_and_tags(image_path: Path) -> Tuple[List[str], List[str]]:
     return ocr_lines, tags
 
 
+def _windows_winrt_ocr(image_path: Path) -> List[str]:
+    """Run Windows 10/11 built-in `Windows.Media.Ocr.OcrEngine` via headless PowerShell."""
+    if sys.platform != "win32":
+        return []
+    ps_bin = shutil.which("powershell") or shutil.which("pwsh")
+    if not ps_bin:
+        return []
+    ps_script = (
+        "$ErrorActionPreference = 'Stop'\n"
+        "Add-Type -AssemblyName System.Runtime.WindowsRuntime\n"
+        "$null = [Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime]\n"
+        "$null = [Windows.Graphics.Imaging.BitmapDecoder,Windows.Graphics,ContentType=WindowsRuntime]\n"
+        "$null = [Windows.Media.Ocr.OcrEngine,Windows.Foundation,ContentType=WindowsRuntime]\n"
+        "function Await($op, [Type]$t) {\n"
+        "  $m = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {\n"
+        "    $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.IsGenericMethod\n"
+        "  })[0].MakeGenericMethod($t)\n"
+        "  $task = $m.Invoke($null, @($op)); $task.Wait(); return $task.Result\n"
+        "}\n"
+        "$file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($env:EMMY_OCR_PATH)) ([Windows.Storage.StorageFile])\n"
+        "$stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])\n"
+        "$decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])\n"
+        "$bmp = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])\n"
+        "$eng = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()\n"
+        "if ($null -eq $eng) { $eng = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage([Windows.Globalization.Language]::new('en-US')) }\n"
+        "$res = Await ($eng.RecognizeAsync($bmp)) ([Windows.Media.Ocr.OcrResult])\n"
+        "$lines = @($res.Lines | ForEach-Object { $_.Text })\n"
+        "ConvertTo-Json -InputObject $lines -Compress\n"
+    )
+    try:
+        env = os.environ.copy()
+        env["EMMY_OCR_PATH"] = str(image_path.resolve())
+        proc = subprocess.run(
+            [ps_bin, "-NoProfile", "-NonInteractive", "-Command", ps_script],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            parsed = json.loads(proc.stdout.strip())
+            if isinstance(parsed, str):
+                return [parsed.strip()] if parsed.strip() else []
+            if isinstance(parsed, list):
+                return [str(x).strip() for x in parsed if str(x).strip()]
+    except Exception:
+        pass
+    return []
+
+
+def _portable_ocr_fallback(image_path: Path) -> List[str]:
+    """Run RapidOCR (ONNX Runtime) or Tesseract CLI on Linux / Windows / macOS fallback."""
+    try:
+        from rapidocr_onnxruntime import RapidOCR  # type: ignore
+
+        engine = RapidOCR()
+        result, _ = engine(str(image_path))
+        if result:
+            boxes: List[Tuple[float, float, str]] = []
+            for entry in result:
+                pts, txt, _score = entry[0], str(entry[1] or "").strip(), entry[2]
+                if not txt:
+                    continue
+                y_top = min(float(pt[1]) for pt in pts)
+                x_left = min(float(pt[0]) for pt in pts)
+                boxes.append((y_top, x_left, txt))
+            boxes.sort(key=lambda item: (round(item[0] / 18.0), item[1]))
+            return [b[2] for b in boxes]
+    except Exception:
+        pass
+
+    tess_bin = shutil.which("tesseract")
+    if tess_bin:
+        try:
+            proc = subprocess.run(
+                [tess_bin, str(image_path), "stdout", "--psm", "6"],
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            if proc.returncode == 0 and proc.stdout:
+                return [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
+        except Exception:
+            pass
+    return []
+
+
+def _extract_ocr_and_tags_cross_platform(image_path: Path) -> Tuple[List[str], List[str], str]:
+    """Dispatch to native OS OCR engine: Apple Vision (macOS) -> WinRT OCR (Windows) -> RapidOCR/Tesseract."""
+    if sys.platform == "darwin":
+        lines, tags = _apple_vision_ocr_and_tags(image_path)
+        if lines or tags:
+            return lines, tags, "apple_vision_neural_engine"
+    elif sys.platform == "win32":
+        lines = _windows_winrt_ocr(image_path)
+        if lines:
+            return lines, [], "windows_media_ocr_winrt"
+
+    fallback_lines = _portable_ocr_fallback(image_path)
+    if fallback_lines:
+        return fallback_lines, [], "portable_ocr_engine"
+    return [], [], "pillow_geometry_palette"
+
+
 def inspect_image_locally(image_path: Path, question: str = "") -> Dict[str, Any]:
     """Extract structured visual metadata, scene labels, and spatially ordered OCR text locally."""
     p = Path(image_path).expanduser().resolve()
@@ -121,11 +232,12 @@ def inspect_image_locally(image_path: Path, question: str = "") -> Dict[str, Any
     except Exception:
         pass
 
-    ocr_lines, scene_tags = _apple_vision_ocr_and_tags(p)
+    ocr_lines, scene_tags, ocr_backend = _extract_ocr_and_tags_cross_platform(p)
 
     report_lines = [
         f"Image File: {p.name} ({p})",
         f"Format & Dimensions: {fmt} {width}x{height} px ({mode})" if width and height else f"Format: {fmt}",
+        f"Local Vision Engine: {ocr_backend}",
     ]
     if palette:
         report_lines.append(f"Dominant Color Palette: {', '.join(palette)}")
@@ -144,6 +256,7 @@ def inspect_image_locally(image_path: Path, question: str = "") -> Dict[str, Any
         "path": str(p),
         "width": width,
         "height": height,
+        "ocr_backend": ocr_backend,
         "ocr_line_count": len(ocr_lines),
         "scene_tags": scene_tags,
         "palette": palette,
