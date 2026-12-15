@@ -3008,21 +3008,82 @@ class BasePlatformAdapter(ABC):
         def _in_code(pos: int) -> bool:
             return any(s <= pos < e for s, e in code_spans)
 
+        def _heal_delivery_candidate(cand_path: str) -> Optional[str]:
+            exp = os.path.expanduser(cand_path)
+            if os.path.isfile(exp):
+                return exp
+            base = os.path.basename(exp)
+            if not base or "." not in base:
+                return None
+            home = Path.home()
+            for folder in (
+                home / "Documents" / "Emmy_Artifacts",
+                home / "Documents" / "Emmy_Artifacts" / "figures",
+                home / "Desktop",
+                home / "Downloads",
+                home / ".emmy" / "artifacts",
+            ):
+                alt = folder / base
+                try:
+                    if alt.is_file():
+                        return str(alt.resolve())
+                except OSError:
+                    continue
+            return None
+
+        from urllib.parse import unquote as _unquote_uri
+
         found: list = []  # (raw_match_text, expanded_path)
-        for match in path_re.finditer(content):
+        working_content = content
+
+        # 0. Strip Desktop-only `([Open Folder](file:///...))` and `[Preview: ...](#preview:...)` helpers on messaging platforms
+        working_content = re.sub(r'\s*\(?\[Open Folder\]\(file://[^)]+\)\)?', '', working_content)
+        working_content = re.sub(r'(?:^|\n)\[Preview:[^\]]+\]\(#preview:[^)]+\)', '', working_content)
+
+        # 1. Extract `[label](file:///...)` Markdown file links and bare `file:///...` URIs (which `(?<![/:\w.])` below would skip!)
+        md_file_re = re.compile(r'\[([^\]]+)\]\((file://[^)\s]+)\)', re.IGNORECASE)
+        md_replacements: list = []
+        for m in md_file_re.finditer(working_content):
+            if _in_code(m.start()):
+                continue
+            lbl = m.group(1).strip()
+            uri = m.group(2).strip()
+            raw_fs = _unquote_uri(uri[7:] if uri.lower().startswith("file://") else uri)
+            if os.name == "nt" and raw_fs.startswith("/") and len(raw_fs) > 2 and raw_fs[2] == ":":
+                raw_fs = raw_fs[1:]
+            resolved_f = _heal_delivery_candidate(raw_fs)
+            if resolved_f and Path(resolved_f).suffix.lower() in set(_LOCAL_MEDIA_EXTS):
+                found.append((m.group(0), resolved_f))
+                md_replacements.append((m.group(0), f"📄 *{lbl}*"))
+        for old_tok, new_tok in md_replacements:
+            working_content = working_content.replace(old_tok, new_tok)
+
+        bare_file_uri_re = re.compile(r'file://(/[^\s)\]>\"\'`]+)', re.IGNORECASE)
+        uri_replacements: list = []
+        for m in bare_file_uri_re.finditer(working_content):
+            raw_fs = _unquote_uri(m.group(1)).rstrip(".,;:")
+            resolved_f = _heal_delivery_candidate(raw_fs)
+            if resolved_f and Path(resolved_f).suffix.lower() in set(_LOCAL_MEDIA_EXTS):
+                found.append((m.group(0), resolved_f))
+                uri_replacements.append((m.group(0), os.path.basename(resolved_f)))
+        for old_tok, new_tok in uri_replacements:
+            working_content = working_content.replace(old_tok, new_tok)
+
+        # Rebuild code_spans on working_content before scanning bare filesystem paths
+        code_spans = []
+        for m in re.finditer(r'```[^\n]*\n.*?```', working_content, re.DOTALL):
+            code_spans.append((m.start(), m.end()))
+        for m in re.finditer(r'`[^`\n]+`', working_content):
+            code_spans.append((m.start(), m.end()))
+
+        for match in path_re.finditer(working_content):
             if _in_code(match.start()):
                 continue
             raw = match.group(0)
-            expanded = os.path.expanduser(raw)
-            if os.path.isfile(expanded):
-                found.append((raw, expanded))
+            resolved_f = _heal_delivery_candidate(raw)
+            if resolved_f:
+                found.append((raw, resolved_f))
             else:
-                # The reply mentions a deliverable-looking path that does not
-                # exist on disk, so it is silently dropped from native delivery.
-                # This is the most common reason a promised file never arrives
-                # (the model said "here's your file" but never wrote it, or
-                # referenced the wrong path). Log it so the gap is visible in
-                # gateway.log rather than vanishing without a trace.
                 logger.info(
                     "Skipping bare file path in reply (no file on disk): %s",
                     _log_safe_path(raw),
@@ -3038,11 +3099,17 @@ class BasePlatformAdapter(ABC):
 
         paths = [expanded for _, expanded in unique]
 
-        cleaned = content
+        cleaned = working_content
         if unique:
             for raw, _exp in unique:
-                cleaned = cleaned.replace(raw, '')
+                if not raw.startswith("[") and not raw.lower().startswith("file://"):
+                    cleaned = cleaned.replace(raw, '')
+            cleaned = re.sub(r'\(\s*\)', '', cleaned)
             cleaned = re.sub(r'\n{3,}', '\n\n', cleaned).strip()
+            # If the reply was ONLY a bare filename link with no explanation, add a clear attachment notice
+            if paths and len(cleaned) < 90 and "attached" not in cleaned.lower():
+                names_str = ", ".join(os.path.basename(p) for p in paths[:3])
+                cleaned = (f"{cleaned}\n\n" if cleaned else "") + f"📎 Attached *{names_str}* below — tap the file to open it directly."
 
         return paths, cleaned
 

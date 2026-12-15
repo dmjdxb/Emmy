@@ -456,9 +456,10 @@ def render_equation_to_images(
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    is_dark = (theme or "light").strip().lower() in {"dark", "energyir_dark", "oxford_navy"}
-    fg = "#F8FAFC" if is_dark else "#0F172A"
-    bg = "#1E293B" if is_dark else "#FFFFFF"
+    theme_low = (theme or "light").strip().lower()
+    is_dark = theme_low in {"dark", "energyir_dark", "oxford_navy"}
+    fg = "#E6F1FF" if theme_low == "oxford_navy" else ("#F8FAFC" if is_dark else "#0F172A")
+    bg = "#112240" if theme_low == "oxford_navy" else ("#1E293B" if is_dark else "#FFFFFF")
 
     clean = (latex_expr or "").strip()
     if clean.startswith("$$") and clean.endswith("$$") and len(clean) > 4:
@@ -475,7 +476,7 @@ def render_equation_to_images(
     plt.rcParams["mathtext.fontset"] = "stix"
     fig = plt.figure(figsize=(0.1, 0.1), dpi=dpi)
     fig.patch.set_facecolor(bg)
-    fig.patch.set_alpha(0.0 if is_dark else 1.0)
+    fig.patch.set_alpha(1.0)
     txt = fig.text(0.5, 0.5, wrapped, fontsize=fontsize, color=fg, ha="center", va="center")
 
     png_path = out_stem.with_suffix(".png")
@@ -488,9 +489,9 @@ def render_equation_to_images(
         w_in = max(1.4, bbox.width / dpi + 0.45)
         h_in = max(0.55, bbox.height / dpi + 0.32)
         fig.set_size_inches(w_in, h_in)
-        fig.savefig(png_path, dpi=dpi, bbox_inches="tight", pad_inches=0.14, transparent=is_dark)
-        fig.savefig(svg_path, bbox_inches="tight", pad_inches=0.14, transparent=is_dark)
-        fig.savefig(pdf_path, bbox_inches="tight", pad_inches=0.14)
+        fig.savefig(png_path, dpi=dpi, facecolor=bg, bbox_inches="tight", pad_inches=0.14, transparent=False)
+        fig.savefig(svg_path, facecolor=bg, bbox_inches="tight", pad_inches=0.14, transparent=False)
+        fig.savefig(pdf_path, facecolor=bg, bbox_inches="tight", pad_inches=0.14)
     finally:
         plt.close(fig)
 

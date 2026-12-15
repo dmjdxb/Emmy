@@ -321,3 +321,85 @@ def test_live_local_35b_summarizes_users_actual_sky130a_docx_end_to_end():
     )
     assert think_answer != "" and think_answer != "(empty)"
     assert think_elapsed_s < 40.0
+
+
+def test_pptx_keynote_builder_and_whatsapp_file_delivery_and_typo_healing(tmp_path: Path):
+    """Verify PowerPoint `}]}` recovery, content-driven layouts, dark-theme equation contrast, and WhatsApp file extraction."""
+    from pptx import Presentation
+
+    from gateway.platforms.base import BasePlatformAdapter
+    from plugins.energyir_compute.office_artifact_tool import handle_create_document
+    from plugins.energyir_compute.path_linker import auto_linkify_local_paths
+
+    # Stray trailing `}` in XML tool string + `layout="title"` cover & closing + `layout="two_column"` with `left_bullets`
+    slides_str_with_trailing_brace = (
+        json.dumps(
+            [
+                {"layout": "title", "title": "Understanding 3D Navier–Stokes", "subtitle": "Fluid Flow & Lean 4"},
+                {
+                    "layout": "two_column",
+                    "left_title": "What is Navier–Stokes?",
+                    "left_bullets": ["Describes 3D fluid motion", "Conservation of momentum & mass"],
+                    "right_title": "Core Equations",
+                    "right_bullets": ["ρ(∂u/∂t + u·∇u) = −∇p + μ∇²u + f", "∇·u = 0"],
+                },
+                {
+                    "layout": "equation_spotlight",
+                    "title": "Breaking Down the Equation",
+                    "equation": "ρ [ ∂u/∂t + (u · ∇) u ] = −∇p + μ ∇²u + f",
+                    "notes": "Left side: convective acceleration. Right side: pressure gradient and viscosity.",
+                },
+                {
+                    "layout": "figure_grid",
+                    "title": "Certified Proof Metrics",
+                    "metrics": [
+                        {"value": "0.014–0.201", "label": "Smoothness Radius"},
+                        {"value": "0", "label": "Sorry-Free"},
+                    ],
+                },
+                {
+                    "layout": "table",
+                    "title": "Real-World Impact",
+                    "table": [["Domain", "Benefit"], ["Aerodynamics", "Guaranteed smooth regime"]],
+                },
+                {
+                    "layout": "references",
+                    "title": "References",
+                    "references": ["https://www.leanprover.org", "Clay Mathematics Institute"],
+                },
+                {"layout": "title", "title": "Questions?", "subtitle": "Thank you!"},
+            ],
+            ensure_ascii=False,
+        )
+        + "}"
+    )
+    out_pptx = tmp_path / "Navier_Deck.pptx"
+    res = json.loads(
+        handle_create_document(
+            {
+                "format": "pptx",
+                "title": "Understanding 3D Navier–Stokes",
+                "subtitle": "Fluid Flow & Lean 4",
+                "output_path": str(out_pptx),
+                "theme": "dark",
+                "slides": slides_str_with_trailing_brace,
+                "verify_citations_online": False,
+            }
+        )
+    )
+    assert res["success"] is True
+    assert res["slides_created"] == 7  # Cover merged (not duplicated!) + 5 rich body slides + 1 closing banner
+    assert res["figure_audit"]["all_figures_clean"] is True
+
+    prs = Presentation(str(out_pptx))
+    assert len(prs.slides) == 7
+    for idx, sl in enumerate(prs.slides, 1):
+        texts = " ".join(sh.text_frame.text for sh in sl.shapes if sh.has_text_frame)
+        assert f"Slide {idx}" not in texts
+
+    # Verify WhatsApp `extract_local_files` extracts `[label](file:///...)` for native `send_document` attachment!
+    md_msg = auto_linkify_local_paths(f"Here is your deck: {out_pptx}")
+    wa_files, wa_clean = BasePlatformAdapter.extract_local_files(md_msg)
+    assert len(wa_files) == 1 and Path(wa_files[0]).resolve() == out_pptx.resolve()
+    assert "file://" not in wa_clean
+

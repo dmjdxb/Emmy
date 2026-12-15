@@ -615,6 +615,17 @@ function openExternalUrl(rawUrl) {
     } catch {
       return false
     }
+    localPath = healMissingArtifactPath(localPath)
+    if (!fs.existsSync(localPath)) {
+      rememberLog(`[file] openPath target missing on disk: ${localPath}`)
+      void dialog.showMessageBox(mainWindow || undefined, {
+        type: 'warning',
+        title: 'File Not Found',
+        message: `Could not find "${path.basename(localPath)}" on disk.`,
+        detail: `Checked path:\n${localPath}`
+      })
+      return true
+    }
 
     void shell
       .openPath(localPath)
@@ -5449,18 +5460,47 @@ ipcMain.on('hermes:titlebar-theme', (_event, payload) => {
   mainWindow?.setTitleBarOverlay?.(getTitleBarOverlayOptions())
 })
 
+function healMissingArtifactPath(localPath) {
+  if (!localPath || fs.existsSync(localPath)) {
+    return localPath
+  }
+  const base = path.basename(localPath)
+  if (!base || base === '.' || base === '..' || !base.includes('.')) {
+    return localPath
+  }
+  const home = os.homedir()
+  const candidates = [
+    path.join(home, 'Documents', 'Emmy_Artifacts', base),
+    path.join(home, 'Documents', 'Emmy_Artifacts', 'figures', base),
+    path.join(home, 'Desktop', base),
+    path.join(home, 'Downloads', base),
+    path.join(home, '.emmy', 'artifacts', base)
+  ]
+  for (const cand of candidates) {
+    try {
+      if (fs.existsSync(cand)) {
+        rememberLog(`[file] auto-healed typo path ${localPath} -> ${cand}`)
+        return cand
+      }
+    } catch {
+      void 0
+    }
+  }
+  return localPath
+}
+
 function resolveLocalFileUrlOrPath(rawInput) {
   const raw = String(rawInput || '').trim()
   if (!raw) return null
   if (/^file:\/\//i.test(raw)) {
     try {
-      return fileURLToPath(new URL(raw).toString())
+      return healMissingArtifactPath(fileURLToPath(new URL(raw).toString()))
     } catch {
       return null
     }
   }
   if (path.isAbsolute(raw)) {
-    return raw
+    return healMissingArtifactPath(raw)
   }
   return null
 }
@@ -5473,8 +5513,14 @@ ipcMain.handle('hermes:openExternal', (_event, url) => {
 
 ipcMain.handle('hermes:fs:revealFile', (_event, rawInput) => {
   const localPath = resolveLocalFileUrlOrPath(rawInput)
-  if (!localPath) {
-    return { ok: false, error: 'Invalid local file path' }
+  if (!localPath || !fs.existsSync(localPath)) {
+    void dialog.showMessageBox(mainWindow || undefined, {
+      type: 'warning',
+      title: 'File Not Found',
+      message: `Could not locate "${localPath ? path.basename(localPath) : String(rawInput || '')}" on disk.`,
+      detail: localPath ? `Checked path:\n${localPath}` : undefined
+    })
+    return { ok: false, error: 'File does not exist on disk' }
   }
   try {
     shell.showItemInFolder(localPath)
@@ -5487,6 +5533,12 @@ ipcMain.handle('hermes:fs:revealFile', (_event, rawInput) => {
 ipcMain.handle('hermes:fs:downloadFile', async (_event, rawInput) => {
   const localPath = resolveLocalFileUrlOrPath(rawInput)
   if (!localPath || !fs.existsSync(localPath)) {
+    void dialog.showMessageBox(mainWindow || undefined, {
+      type: 'warning',
+      title: 'File Not Found',
+      message: `Could not locate "${localPath ? path.basename(localPath) : String(rawInput || '')}" on disk.`,
+      detail: localPath ? `Checked path:\n${localPath}` : undefined
+    })
     return { ok: false, error: 'File does not exist on disk' }
   }
   const stat = fs.statSync(localPath)

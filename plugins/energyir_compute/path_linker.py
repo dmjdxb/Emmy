@@ -15,7 +15,7 @@ import urllib.parse
 
 _LINK_OR_PATH_RE = re.compile(
     r'(\[[^\]]*\]\([^)]+\))'
-    r'|(`?((?:/Users/|/home/|/tmp/|/var/folders/|/opt/|/Applications/|~/|[A-Za-z]:[\\/])[A-Za-z0-9._~\-\\/]+)`?)'
+    r'|(?<![A-Za-z0-9_/])(`?((?:/private/var/folders/|/private/tmp/|/Users/|/home/|/tmp/|/var/folders/|/opt/|/Applications/|~/|[A-Za-z]:[\\/])[A-Za-z0-9._~\-\\/]+)`?)'
 )
 
 _PREVIEWABLE_SUFFIXES = frozenset({
@@ -31,6 +31,39 @@ def _to_file_uri(p: Path) -> str:
         return p.as_uri()
     except Exception:
         return "file://" + urllib.parse.quote(str(p).replace("\\", "/"), safe="/:")
+
+
+def heal_missing_local_artifact_path(candidate: Path) -> Path | None:
+    """Recover from LLM path typos (e.g. `/Users/ddavidjohnson/.../foo.pdf`) by checking Emmy's standard output folders."""
+    try:
+        if candidate.exists():
+            return candidate.resolve()
+    except Exception:
+        pass
+    name = candidate.name
+    if not name or name in {".", ".."} or "." not in name:
+        return None
+    home = Path.home()
+    search_dirs = (
+        home / "Documents" / "Emmy_Artifacts",
+        home / "Documents" / "Emmy_Artifacts" / "figures",
+        home / "Desktop",
+        home / "Downloads",
+        home / ".emmy" / "artifacts",
+        home / ".energyir" / "formal_physics_proofs",
+    )
+    matches: List[Path] = []
+    for folder in search_dirs:
+        cand = folder / name
+        try:
+            if cand.is_file():
+                matches.append(cand.resolve())
+        except OSError:
+            continue
+    if not matches:
+        return None
+    matches.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    return matches[0]
 
 
 def auto_linkify_local_paths(text: str) -> str:
@@ -65,10 +98,16 @@ def auto_linkify_local_paths(text: str) -> str:
             nonlocal changed
             if m.group(1) is not None:
                 existing_link = m.group(1)
-                fm = re.search(r'\(file://([^)]+)\)', existing_link)
+                fm = re.search(r'^\[([^\]]*)\]\(file://([^)]+)\)$', existing_link)
                 if fm:
-                    fp_str = urllib.parse.unquote(fm.group(1))
+                    lbl_txt = fm.group(1)
+                    fp_str = urllib.parse.unquote(fm.group(2))
                     fp = Path(fp_str)
+                    healed = heal_missing_local_artifact_path(fp)
+                    if healed is not None and healed != fp:
+                        changed = True
+                        fp = healed
+                        existing_link = f"[{lbl_txt or fp.name}]({_to_file_uri(fp)})"
                     if fp.is_file() and fp.suffix.lower() in _PREVIEWABLE_SUFFIXES and str(fp) not in seen_previews:
                         seen_previews.add(str(fp))
                         preview_targets.append(fp)
@@ -85,9 +124,9 @@ def auto_linkify_local_paths(text: str) -> str:
 
             try:
                 p = Path(raw_cand).expanduser()
-                if not p.exists():
+                resolved = p.resolve() if p.exists() else heal_missing_local_artifact_path(p)
+                if resolved is None:
                     return full_token
-                resolved = p.resolve()
             except Exception:
                 return full_token
 
