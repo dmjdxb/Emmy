@@ -90,6 +90,10 @@ _HERMES_CORE_TOOLS = [
     # contradictions. Enabled but DEFERRED (not in never-defer below): discovered
     # via tool_search only when recording/recalling, so zero per-turn token cost.
     "kb_record", "kb_recall",
+    # EnergyIR Frontier Science, PhysIR/MathIR Triad & 1,000-Agent Discovery Guild
+    "lean_theorem_search", "assimilate_paper_claim", "spec_crucible_check",
+    "physir_verify", "autonomous_lab_discover", "mathir_prove",
+    "frontier_discover", "emmy_compute_mode",
 ]
 
 # Progressive-tool-disclosure never-defer set (used ONLY by tools/tool_search.py).
@@ -138,6 +142,10 @@ _TOOL_SEARCH_NEVER_DEFER = [
     # via tool_search and wrongly concluded "no Lean checker available"). A check_fn-gated
     # heavy tool is strictly better visible-when-available than deferred.
     "lean_check",
+    # EnergyIR Frontier Science, Lean 4.33.1 Proof Bundles, Lab Discovery & M4 Max Benchmarks
+    "lean_theorem_search", "assimilate_paper_claim", "spec_crucible_check",
+    "physir_verify", "autonomous_lab_discover", "mathir_prove",
+    "frontier_discover", "emmy_compute_mode",
     # NOTE: stats_test, literature_search and cite_check are intentionally NOT here.
     # They are occasional (a given turn rarely does a hypothesis test or a citation),
     # and each carries a chunky schema (~900 tok combined). They stay enabled in

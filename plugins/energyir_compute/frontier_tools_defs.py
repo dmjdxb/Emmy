@@ -615,7 +615,7 @@ AUTONOMOUS_LAB_DISCOVER_SCHEMA = {
                 "type": "string",
                 "description": (
                     "Absolute path to a lab sensor `.csv` file OR inline CSV text with columns "
-                    "`temperature_K,heat_flux_W,sensor_sigma` (or control_var,measured_value,sensor_sigma)."
+                    "`temperature_K,measured_heat_loss,sensor_sigma` (aliases `heat_flux_W`, `measured_value`, `control_var`, `x,y,sigma` also accepted)."
                 ),
             },
             "candidate_temperatures_K": {
@@ -782,8 +782,20 @@ def physir_verify_handler(args: dict[str, Any], **_kw: Any) -> str:
             import os
 
             env = dict(os.environ)
-            env["PYTHONPATH"] = physir_src
+            py_paths = [physir_src]
+            for extra_p in (
+                Path.home() / "code" / "MathIR" / "python",
+                Path.home() / "code" / "EnergyIR-edb" / "python",
+                Path.home() / "code" / "EnergyIR-edb" / "src",
+            ):
+                if extra_p.is_dir():
+                    py_paths.append(str(extra_p))
+            if env.get("PYTHONPATH"):
+                py_paths.append(env["PYTHONPATH"])
+            env["PYTHONPATH"] = os.pathsep.join(py_paths)
             env["PYTHONDONTWRITEBYTECODE"] = "1"
+            for _tk in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "MKL_NUM_THREADS"):
+                env[_tk] = "1"
             proc = subprocess.run(
                 [py_bin, "-P", "-c", _EMMY_PHYSIR_CERTIFY_DRIVER],
                 input=json.dumps({
@@ -922,7 +934,13 @@ def physir_verify_handler(args: dict[str, Any], **_kw: Any) -> str:
                 out["passed"] = True
 
         if "verified" not in out:
-            return json.dumps({"verified": "assumed", "error": "Provide `paper_excerpt`, `model_source`, `ode_spec`, or `synthesize_family`."})
+            return json.dumps({
+                "verified": "assumed",
+                "error": (
+                    "Provide `paper_excerpt`, `model_source`, `ode_spec`, `nonlinear_proof_mode`, "
+                    "`run_campaign_id`, or `synthesize_family`."
+                ),
+            })
         return json.dumps(out)
     except Exception as exc:
         return json.dumps({"verified": "assumed", "subject_key": subj, "error": f"{type(exc).__name__}: {exc}"})
@@ -970,6 +988,61 @@ def mathir_prove_handler(args: dict[str, Any], **_kw: Any) -> str:
         return json.dumps({"verified": "assumed", "subject_key": subj, "error": f"{type(exc).__name__}: {exc}"})
 
 
+def _normalize_lab_csv_text(raw_csv: str) -> tuple[str, bool]:
+    """Normalize common 3-column lab CSV header aliases to PhysIR's canonical schema.
+
+    Returns `(csv_text, changed)`. Preserves original text byte-for-byte (`changed=False`)
+    whenever PhysIR's native headers (`temperature_K`/`control`/`x`,
+    `measured_heat_loss`/`measured`/`y`, `sensor_sigma`/`sigma`) are already present.
+    """
+    import csv as _csv
+    import io as _io
+
+    clean = raw_csv.strip()
+    reader = _csv.reader(_io.StringIO(clean))
+    all_rows = [r for r in reader if any(cell.strip() for cell in r)]
+    if len(all_rows) < 2 or len(all_rows[0]) < 3:
+        return clean + "\n", False
+    hdr = [h.strip() for h in all_rows[0]]
+    hdr_set = set(hdr)
+    if (
+        hdr_set & {"temperature_K", "control", "x"}
+        and hdr_set & {"measured_heat_loss", "measured", "y"}
+        and hdr_set & {"sensor_sigma", "sigma"}
+    ):
+        return clean + "\n", False
+
+    ctrl_aliases = {"temperature_k", "control", "control_var", "t_k", "temp_k", "t", "x"}
+    meas_aliases = {
+        "measured_heat_loss",
+        "measured",
+        "measured_value",
+        "heat_flux_w",
+        "heat_flux",
+        "flux",
+        "value",
+        "q",
+        "y",
+    }
+    sig_aliases = {"sensor_sigma", "sigma", "uncertainty", "uncertainty_sigma", "error", "err", "std"}
+
+    low_hdr = [h.lower() for h in hdr]
+    c_idx = next((i for i, h in enumerate(low_hdr) if h in ctrl_aliases), 0)
+    m_idx = next((i for i, h in enumerate(low_hdr) if i != c_idx and h in meas_aliases), 1 if c_idx != 1 else 0)
+    s_idx = next(
+        (i for i, h in enumerate(low_hdr) if i not in (c_idx, m_idx) and h in sig_aliases),
+        next(i for i in range(len(hdr)) if i not in (c_idx, m_idx)),
+    )
+
+    buf = _io.StringIO()
+    writer = _csv.writer(buf, lineterminator="\n")
+    writer.writerow(["temperature_K", "measured_heat_loss", "sensor_sigma"])
+    for r in all_rows[1:]:
+        if len(r) > max(c_idx, m_idx, s_idx):
+            writer.writerow([r[c_idx].strip(), r[m_idx].strip(), r[s_idx].strip()])
+    return buf.getvalue(), True
+
+
 def autonomous_lab_discover_handler(args: dict[str, Any], **_kw: Any) -> str:
     pdf_in = str(args.get("pdf_path_or_excerpt") or "").strip()
     lab_in = str(args.get("lab_csv_path_or_text") or "").strip()
@@ -978,15 +1051,28 @@ def autonomous_lab_discover_handler(args: dict[str, Any], **_kw: Any) -> str:
     if not pdf_in or not lab_in:
         return json.dumps({"verified": "assumed", "error": "Provide both `pdf_path_or_excerpt` and `lab_csv_path_or_text`."})
     try:
+        import os
+
+        for _tk in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "MKL_NUM_THREADS"):
+            os.environ.setdefault(_tk, "1")
         lab_path_cand = Path(lab_in).expanduser()
         tmp_csv: Path | None = None
-        if lab_path_cand.is_file():
-            lab_target: str | Path = lab_path_cand
+        if "\n" not in lab_in and len(lab_in) < 1024 and lab_path_cand.is_file():
+            norm_txt, changed = _normalize_lab_csv_text(lab_path_cand.read_text(encoding="utf-8"))
+            if not changed:
+                lab_target: str | Path = lab_path_cand
+            else:
+                tmp_dir = Path.home() / ".energyir" / "lab_loop_inputs"
+                tmp_dir.mkdir(parents=True, exist_ok=True)
+                tmp_csv = tmp_dir / f"emmy_lab_{int(time.time() * 1000)}.csv"
+                tmp_csv.write_text(norm_txt, encoding="utf-8")
+                lab_target = tmp_csv
         else:
+            norm_txt, _ = _normalize_lab_csv_text(lab_in)
             tmp_dir = Path.home() / ".energyir" / "lab_loop_inputs"
             tmp_dir.mkdir(parents=True, exist_ok=True)
             tmp_csv = tmp_dir / f"emmy_lab_{int(time.time() * 1000)}.csv"
-            tmp_csv.write_text(lab_in.rstrip() + "\n", encoding="utf-8")
+            tmp_csv.write_text(norm_txt, encoding="utf-8")
             lab_target = tmp_csv
 
         from energy.products.energyir_ij.swarm_engine import EnergyIRSwarmEngine, SwarmConfig
@@ -1003,12 +1089,17 @@ def autonomous_lab_discover_handler(args: dict[str, Any], **_kw: Any) -> str:
             swarm_out = eng.run_closed_loop_lab_discovery_swarm(**kwargs)
         finally:
             eng.close()
+            if tmp_csv is not None:
+                try:
+                    tmp_csv.unlink(missing_ok=True)
+                except OSError:
+                    pass
 
         res = swarm_out["lab_discovery"]
         oed = res.get("next_optimal_experiment") or {}
         cert_ok = bool(oed.get("sdsc_verify_accepted") or oed.get("certificate_accepted"))
         eig_val = oed.get("selected_eig_bits", oed.get("selected_eig_nats"))
-        return json.dumps({
+        payload_out: dict[str, Any] = {
             "verified": "proved" if cert_ok else "computed",
             "passed": cert_ok,
             "summary": (
@@ -1019,7 +1110,14 @@ def autonomous_lab_discover_handler(args: dict[str, Any], **_kw: Any) -> str:
             ),
             "swarm_falsification_summary": swarm_out["swarm_falsification_summary"],
             **res,
-        })
+        }
+        rec_dir = Path.home() / ".energyir" / "lab_loop_receipts"
+        rec_dir.mkdir(parents=True, exist_ok=True)
+        rec_p = rec_dir / "latest_lab_discovery_receipt.json"
+        rec_p.write_text(json.dumps(payload_out, indent=2) + "\n", encoding="utf-8")
+        payload_out["path"] = str(rec_p)
+        payload_out["preview"] = rec_p.as_uri()
+        return json.dumps(payload_out)
     except Exception as exc:
         return json.dumps({"verified": "assumed", "error": f"{type(exc).__name__}: {exc}"})
 
