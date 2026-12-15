@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { preprocessMarkdown } from '@/lib/markdown-preprocess'
+import { localFileUrlFromMarkdownHref } from '@/lib/preview-targets'
 
 describe('preprocessMarkdown', () => {
   it('strips inline accidental triple-backtick starts', () => {
@@ -170,6 +171,27 @@ describe('preprocessMarkdown', () => {
     )
     expect(output).toContain(
       '<https://www.getyourguide.com/en-gb/san-juan-puerto-rico-l355/san-juan-old-san-juan-sunset-cruise-with-drinks-transfer-t405191/>'
+    )
+  })
+
+  it('rewrites local file:// markdown links into safe #local-file anchors without breaking inline code', () => {
+    const input = [
+      '📄 **[Quantum_Spectral_Gap_Certification_Report.docx](file:///Users/davidjohnson/Desktop/Quantum_Spectral_Gap_Certification_Report.docx)**',
+      'Folder: [Open Folder](file:///Users/davidjohnson/Desktop)',
+      'Parens: [Report (1).docx](file:///Users/davidjohnson/Desktop/Report (1).docx)',
+      'Keep `file:///Users/davidjohnson/raw_code.txt` intact.'
+    ].join('\n')
+
+    const output = preprocessMarkdown(input)
+
+    expect(output).not.toContain('](file://')
+    expect(output).toContain('](#local-file/')
+    expect(output).toContain('`file:///Users/davidjohnson/raw_code.txt`')
+
+    const hrefMatch = output.match(/\]\((#local-file\/[^)]+)\)/)
+    expect(hrefMatch).not.toBeNull()
+    expect(localFileUrlFromMarkdownHref(hrefMatch?.[1])).toBe(
+      'file:///Users/davidjohnson/Desktop/Quantum_Spectral_Gap_Certification_Report.docx'
     )
   })
 })

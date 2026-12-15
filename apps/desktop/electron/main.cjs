@@ -5449,10 +5449,67 @@ ipcMain.on('hermes:titlebar-theme', (_event, payload) => {
   mainWindow?.setTitleBarOverlay?.(getTitleBarOverlayOptions())
 })
 
+function resolveLocalFileUrlOrPath(rawInput) {
+  const raw = String(rawInput || '').trim()
+  if (!raw) return null
+  if (/^file:\/\//i.test(raw)) {
+    try {
+      return fileURLToPath(new URL(raw).toString())
+    } catch {
+      return null
+    }
+  }
+  if (path.isAbsolute(raw)) {
+    return raw
+  }
+  return null
+}
+
 ipcMain.handle('hermes:openExternal', (_event, url) => {
   if (!openExternalUrl(url)) {
     throw new Error('Invalid external URL')
   }
+})
+
+ipcMain.handle('hermes:fs:revealFile', (_event, rawInput) => {
+  const localPath = resolveLocalFileUrlOrPath(rawInput)
+  if (!localPath) {
+    return { ok: false, error: 'Invalid local file path' }
+  }
+  try {
+    shell.showItemInFolder(localPath)
+    return { ok: true, path: localPath }
+  } catch (err) {
+    return { ok: false, error: (err && err.message) || String(err) }
+  }
+})
+
+ipcMain.handle('hermes:fs:downloadFile', async (_event, rawInput) => {
+  const localPath = resolveLocalFileUrlOrPath(rawInput)
+  if (!localPath || !fs.existsSync(localPath)) {
+    return { ok: false, error: 'File does not exist on disk' }
+  }
+  const stat = fs.statSync(localPath)
+  if (stat.isDirectory()) {
+    shell.showItemInFolder(localPath)
+    return { ok: true, path: localPath, directory: true }
+  }
+  const defaultDest = path.join(app.getPath('downloads'), path.basename(localPath))
+  const saveRes = await dialog.showSaveDialog(mainWindow || undefined, {
+    title: 'Save File As',
+    defaultPath: defaultDest,
+    buttonLabel: 'Save'
+  })
+  if (saveRes.canceled || !saveRes.filePath) {
+    return { ok: false, canceled: true }
+  }
+  fs.copyFileSync(localPath, saveRes.filePath)
+  try {
+    shell.showItemInFolder(saveRes.filePath)
+  } catch {
+    void 0
+  }
+  return { ok: true, path: saveRes.filePath }
 })
 
 // User-configurable default project directory. The renderer reads this on

@@ -69,6 +69,7 @@ def test_leap1_nonlinear_3d_pdes_and_1024_spin_quantum_gap_lean4_proofs() -> Non
     try:
         for mode, params in (
             ("navier_stokes_3d", {"viscosity_nu": 1.25, "galerkin_cutoff_N": 2}),
+            ("navier_stokes_3d", {"viscosity_nu": 1.0, "galerkin_cutoff_N": 12}),
             ("mhd_3d", None),
             ("quantum_spectral_gap", {"quantum_method": "knabe_local_threshold", "n_sites": 1024}),
         ):
@@ -171,17 +172,72 @@ def test_leap3_m4max_aerospace_benchmarks_and_journal_pdf_pipeline(tmp_path: Pat
             shutil.rmtree(d, ignore_errors=True)
 
 
+def test_liveness_watchdog_keeps_active_jobs_alive_and_kills_stalls_or_divergence() -> None:
+    from liveness_watchdog import SubprocessLivenessError, run_with_liveness_watchdog
+
+    # 1. Active job running LONGER than `stall_timeout_s` (runs ~1.8s > 0.6s stall window) while
+    #    emitting progress heartbeats MUST NOT be killed!
+    active_code = (
+        "import json, os, time\n"
+        "hb = os.environ['EIR_HEARTBEAT_FILE']\n"
+        "for step in range(9):\n"
+        "    with open(hb, 'w') as f:\n"
+        "        json.dump({'stage': 'deep_3d_solve', 'step': step}, f)\n"
+        "    time.sleep(0.2)\n"
+        "print('ACTIVE_DONE')\n"
+    )
+    res = run_with_liveness_watchdog(
+        [sys.executable, "-c", active_code],
+        stall_timeout_s=0.6,
+        poll_interval_s=0.15,
+    )
+    assert res.returncode == 0
+    assert "ACTIVE_DONE" in res.stdout
+
+    # 2. Frozen / deadlocked job (`time.sleep(10)`, zero CPU & zero heartbeats) MUST be terminated!
+    stalled = False
+    try:
+        run_with_liveness_watchdog(
+            [sys.executable, "-c", "import time; time.sleep(10)"],
+            stall_timeout_s=0.5,
+            poll_interval_s=0.15,
+        )
+    except SubprocessLivenessError as exc:
+        stalled = "stalled" in str(exc).lower()
+    assert stalled is True
+
+    # 3. Diverging / broken numerical loop (`diverged=True`) MUST fail fast immediately (< 1s)!
+    diverged = False
+    div_code = (
+        "import json, os, time\n"
+        "with open(os.environ['EIR_HEARTBEAT_FILE'], 'w') as f:\n"
+        "    json.dump({'stage': 'newton_blowup', 'step': 2, 'diverged': True}, f)\n"
+        "time.sleep(10)\n"
+    )
+    try:
+        run_with_liveness_watchdog(
+            [sys.executable, "-c", div_code],
+            stall_timeout_s=10.0,
+            poll_interval_s=0.1,
+        )
+    except SubprocessLivenessError as exc:
+        diverged = "divergence" in str(exc).lower()
+    assert diverged is True
+
+
 if __name__ == "__main__":
     import tempfile
 
     test_toolsets_and_plugin_registry_include_all_wave11_and_publishing_tools()
-    print("[PASS] 1/4 toolsets & plugin registry")
+    print("[PASS] Step 1: toolsets & plugin registry (13/13 tools)")
+    test_liveness_watchdog_keeps_active_jobs_alive_and_kills_stalls_or_divergence()
+    print("[PASS] Step 2: liveness watchdog (active long run survives, hung run aborted, diverged loop fails fast)")
     test_leap1_nonlinear_3d_pdes_and_1024_spin_quantum_gap_lean4_proofs()
-    print("[PASS] 2/4 Leap 1 (3D Navier-Stokes + 3D MHD + 1,024-spin Quantum Gap Lean 4.33.1 KERNEL_CHECKED)")
+    print("[PASS] Step 3: Leap 1 (3D Navier-Stokes N=2 & N=12 + 3D MHD + 1,024-spin Quantum Gap Lean 4.33.1 KERNEL_CHECKED)")
     test_leap2_autonomous_pdf_and_lab_sensor_bayesian_oed_loop()
-    print("[PASS] 3/4 Leap 2 (PDF + Lab CSV -> 1,000-Agent Swarm -> MathIR M3 Bayesian OED)")
+    print("[PASS] Step 4: Leap 2 (PDF + Lab CSV -> 1,000-Agent Swarm -> MathIR M3 Bayesian OED)")
     with tempfile.TemporaryDirectory() as td:
         test_leap3_m4max_aerospace_benchmarks_and_journal_pdf_pipeline(Path(td))
-    print("[PASS] 4/4 Leap 3 (M4 Max ONERA M6 + AGARD 445.6 benchmarks -> Typst Journal PDF)")
+    print("[PASS] Step 5: Leap 3 (M4 Max ONERA M6 + AGARD 445.6 benchmarks -> Typst Journal PDF)")
     print("ALL_WAVE11_EMMY_E2E_TESTS_GREEN")
 

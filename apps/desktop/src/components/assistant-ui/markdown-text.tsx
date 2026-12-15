@@ -12,7 +12,13 @@ import { type ComponentProps, memo, type ReactNode, useDeferredValue, useEffect,
 import { PreviewAttachment } from '@/components/chat/preview-attachment'
 import { SyntaxHighlighter } from '@/components/chat/shiki-highlighter'
 import { ZoomableImage } from '@/components/chat/zoomable-image'
-import { normalizeExternalUrl, openExternalLink, PrettyLink } from '@/lib/external-link'
+import {
+  downloadLocalFile,
+  normalizeExternalUrl,
+  openExternalLink,
+  PrettyLink,
+  revealLocalFile
+} from '@/lib/external-link'
 import { createMemoizedMathPlugin } from '@/lib/katex-memo'
 import { preprocessMarkdown } from '@/lib/markdown-preprocess'
 import {
@@ -23,7 +29,11 @@ import {
   mediaPathFromMarkdownHref,
   mediaStreamUrl
 } from '@/lib/media'
-import { previewTargetFromMarkdownHref } from '@/lib/preview-targets'
+import {
+  isLikelyLocalDirectoryUrl,
+  localFileUrlFromMarkdownHref,
+  previewTargetFromMarkdownHref
+} from '@/lib/preview-targets'
 import { cn } from '@/lib/utils'
 
 // Math rendering plugin (KaTeX). Configured once at module scope — the
@@ -169,19 +179,78 @@ function childrenToText(children: unknown): string {
 }
 
 function MarkdownLink({ children, className, href, ...props }: ComponentProps<'a'>) {
-  const mediaPath = mediaPathFromMarkdownHref(href)
+  const localFileUrl = localFileUrlFromMarkdownHref(href)
+  const effectiveHref = localFileUrl ?? href
+  const mediaPath = mediaPathFromMarkdownHref(effectiveHref)
 
   if (mediaPath) {
     return <MediaAttachment path={mediaPath} />
   }
 
-  const previewTarget = previewTargetFromMarkdownHref(href)
+  const previewTarget = previewTargetFromMarkdownHref(effectiveHref)
 
   if (previewTarget) {
     return <PreviewAttachment source="explicit-link" target={previewTarget} />
   }
 
-  const target = href ? normalizeExternalUrl(href) : href
+  if (localFileUrl) {
+    const labelText = childrenToText(children)
+    const isDir = isLikelyLocalDirectoryUrl(localFileUrl, labelText)
+
+    return (
+      <span className="inline-flex flex-wrap items-center gap-1.5 align-baseline">
+        <a
+          className={cn(
+            'cursor-pointer font-semibold text-foreground underline underline-offset-4 decoration-current/30 hover:decoration-current wrap-anywhere',
+            className
+          )}
+          href="#"
+          onClick={event => {
+            event.preventDefault()
+            event.stopPropagation()
+            if (isDir) {
+              revealLocalFile(localFileUrl)
+            } else {
+              openExternalLink(localFileUrl)
+            }
+          }}
+          title={localFileUrl}
+        >
+          {children}
+        </a>
+        {!isDir && (
+          <>
+            <button
+              className="inline-flex cursor-pointer items-center rounded border border-border/70 bg-muted/45 px-1.5 py-0.5 text-[0.7rem] font-medium leading-none text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              onClick={event => {
+                event.preventDefault()
+                event.stopPropagation()
+                downloadLocalFile(localFileUrl)
+              }}
+              title="Download / Save a copy"
+              type="button"
+            >
+              Download
+            </button>
+            <button
+              className="inline-flex cursor-pointer items-center rounded border border-border/70 bg-muted/45 px-1.5 py-0.5 text-[0.7rem] font-medium leading-none text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              onClick={event => {
+                event.preventDefault()
+                event.stopPropagation()
+                revealLocalFile(localFileUrl)
+              }}
+              title="Reveal in Folder"
+              type="button"
+            >
+              Folder
+            </button>
+          </>
+        )}
+      </span>
+    )
+  }
+
+  const target = effectiveHref ? normalizeExternalUrl(effectiveHref) : effectiveHref
 
   if (!target || !/^https?:\/\//i.test(target)) {
     return (

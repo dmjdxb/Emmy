@@ -43,6 +43,8 @@ declare global {
       setTitleBarTheme?: (payload: RobinTitleBarTheme) => void
       setPreviewShortcutActive?: (active: boolean) => void
       openExternal: (url: string) => Promise<void>
+      revealFile?: (urlOrPath: string) => Promise<{ ok: boolean; path?: string; error?: string }>
+      downloadFile?: (urlOrPath: string) => Promise<{ ok: boolean; path?: string; canceled?: boolean; error?: string }>
       fetchLinkTitle: (url: string) => Promise<string>
       settings: {
         getDefaultProjectDir: () => Promise<{ defaultLabel: string; dir: null | string }>

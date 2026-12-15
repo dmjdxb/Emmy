@@ -12,6 +12,8 @@ import { Streamdown } from 'streamdown'
 
 import { HERMES_PATHS_MIME } from '@/app/chat/hooks/use-composer-actions'
 import { PageLoader } from '@/components/page-loader'
+import { openExternalLink } from '@/lib/external-link'
+import { localFileUrlFromMarkdownHref, rewriteFileUrlsForStreamdown } from '@/lib/preview-targets'
 import { cn } from '@/lib/utils'
 import type { PreviewTarget } from '@/store/preview'
 
@@ -271,7 +273,48 @@ function MarkdownCode({ className, children, ...props }: ComponentProps<'code'>)
   )
 }
 
+function PreviewMarkdownAnchor({ children, className, href, ...rest }: ComponentProps<'a'>) {
+  const localFileUrl = localFileUrlFromMarkdownHref(href)
+
+  if (localFileUrl) {
+    return (
+      <a
+        className={cn('cursor-pointer font-semibold underline underline-offset-4 decoration-current/30', className)}
+        href="#"
+        onClick={event => {
+          event.preventDefault()
+          event.stopPropagation()
+          openExternalLink(localFileUrl)
+        }}
+        title={localFileUrl}
+      >
+        {children}
+      </a>
+    )
+  }
+
+  return (
+    <a
+      className={cn('font-semibold underline underline-offset-4 decoration-current/30', className)}
+      href={href}
+      onClick={event => {
+        if (href && /^https?:\/\//i.test(href)) {
+          event.preventDefault()
+          event.stopPropagation()
+          openExternalLink(href)
+        }
+      }}
+      rel="noopener noreferrer"
+      target="_blank"
+      {...rest}
+    >
+      {children}
+    </a>
+  )
+}
+
 const MARKDOWN_COMPONENTS = {
+  a: PreviewMarkdownAnchor,
   h1: tagged('h1'),
   h2: tagged('h2'),
   h3: tagged('h3'),
@@ -289,7 +332,7 @@ function MarkdownPreview({ text }: { text: string }) {
   return (
     <div className="preview-markdown mx-auto max-w-3xl px-4 py-3 text-sm text-foreground">
       <Streamdown components={MARKDOWN_COMPONENTS} controls={false} mode="static" parseIncompleteMarkdown={false}>
-        {text}
+        {rewriteFileUrlsForStreamdown(text)}
       </Streamdown>
     </div>
   )

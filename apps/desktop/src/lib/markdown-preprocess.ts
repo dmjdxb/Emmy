@@ -1,5 +1,5 @@
 import { isLikelyProseFence, sanitizeLanguageTag } from '@/lib/markdown-code'
-import { stripPreviewTargets } from '@/lib/preview-targets'
+import { rewriteFileUrlsForStreamdown, stripPreviewTargets } from '@/lib/preview-targets'
 
 const REASONING_BLOCK_RE = /<(think|thinking|reasoning|scratchpad|analysis)>[\s\S]*?<\/\1>\s*/gi
 const PREVIEW_MARKER_RE = /\[Preview:[^\]]+\]\(#preview[:/][^)]+\)/gi
@@ -132,16 +132,18 @@ function autoLinkRawUrls(text: string): string {
 }
 
 function normalizeVisibleProse(text: string): string {
-  return text
-    .split(INLINE_CODE_SPLIT_RE)
-    .map(part =>
-      part.startsWith('`')
-        ? part
-        : autoLinkRawUrls(
-            part.replace(/`{3,}/g, '').replace(LOCAL_PREVIEW_URL_RE, '$1').replace(CITATION_MARKER_RE, '')
-          )
-    )
-    .join('')
+  return rewriteFileUrlsForStreamdown(
+    text
+      .split(INLINE_CODE_SPLIT_RE)
+      .map(part =>
+        part.startsWith('`')
+          ? part
+          : autoLinkRawUrls(
+              part.replace(/`{3,}/g, '').replace(LOCAL_PREVIEW_URL_RE, '$1').replace(CITATION_MARKER_RE, '')
+            )
+      )
+      .join('')
+  )
 }
 
 function pushProseFence(out: string[], indent: string, info: string, lines: string[]) {

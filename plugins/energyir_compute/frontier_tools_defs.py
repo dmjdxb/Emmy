@@ -796,26 +796,34 @@ def physir_verify_handler(args: dict[str, Any], **_kw: Any) -> str:
             env["PYTHONDONTWRITEBYTECODE"] = "1"
             for _tk in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "MKL_NUM_THREADS"):
                 env[_tk] = "1"
-            proc = subprocess.run(
-                [py_bin, "-P", "-c", _EMMY_PHYSIR_CERTIFY_DRIVER],
-                input=json.dumps({
+            from liveness_watchdog import SubprocessLivenessError, run_with_liveness_watchdog
+
+            try:
+                proc = run_with_liveness_watchdog(
+                    [py_bin, "-P", "-c", _EMMY_PHYSIR_CERTIFY_DRIVER],
+                    input_text=json.dumps({
+                        "subject_key": subj,
+                        "paper_excerpt": paper_excerpt,
+                        "model_source": model_src,
+                        "format": fmt,
+                        "ode_spec": ode_spec,
+                        "nonlinear_proof_mode": nl_mode,
+                        "nonlinear_params": nl_params,
+                        "run_campaign_id": run_cid,
+                        "certify_lean4": certify_lean4,
+                        "mesh_n": mesh_n,
+                        "out_dir": str(bundle_dir),
+                    }),
+                    env=env,
+                    stall_timeout_s=90.0,
+                    hard_cap_s=3600.0,
+                )
+            except SubprocessLivenessError as stall_exc:
+                return json.dumps({
+                    "verified": "assumed",
                     "subject_key": subj,
-                    "paper_excerpt": paper_excerpt,
-                    "model_source": model_src,
-                    "format": fmt,
-                    "ode_spec": ode_spec,
-                    "nonlinear_proof_mode": nl_mode,
-                    "nonlinear_params": nl_params,
-                    "run_campaign_id": run_cid,
-                    "certify_lean4": certify_lean4,
-                    "mesh_n": mesh_n,
-                    "out_dir": str(bundle_dir),
-                }),
-                capture_output=True,
-                text=True,
-                env=env,
-                timeout=120.0,
-            )
+                    "error": f"physir liveness watchdog aborted stalled/diverged run: {stall_exc}",
+                })
             if proc.returncode != 0:
                 return json.dumps({
                     "verified": "assumed",

@@ -194,6 +194,34 @@ export function openExternalLink(href: string): void {
   }
 }
 
+export function revealLocalFile(fileUrlOrPath: string): void {
+  if (!fileUrlOrPath) {
+    return
+  }
+
+  if (window.hermesDesktop?.revealFile) {
+    void window.hermesDesktop.revealFile(fileUrlOrPath)
+
+    return
+  }
+
+  openExternalLink(fileUrlOrPath)
+}
+
+export function downloadLocalFile(fileUrlOrPath: string): void {
+  if (!fileUrlOrPath) {
+    return
+  }
+
+  if (window.hermesDesktop?.downloadFile) {
+    void window.hermesDesktop.downloadFile(fileUrlOrPath)
+
+    return
+  }
+
+  openExternalLink(fileUrlOrPath)
+}
+
 interface ExternalLinkProps extends Omit<ComponentProps<'a'>, 'href' | 'target'> {
   href: string
   children?: ReactNode

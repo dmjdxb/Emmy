@@ -1,7 +1,8 @@
 import type { ComponentProps, ElementType, FC } from 'react'
 import { Streamdown } from 'streamdown'
 
-import { ExternalLink, ExternalLinkIcon } from '@/lib/external-link'
+import { ExternalLink, ExternalLinkIcon, openExternalLink } from '@/lib/external-link'
+import { localFileUrlFromMarkdownHref, rewriteFileUrlsForStreamdown } from '@/lib/preview-targets'
 import { cn } from '@/lib/utils'
 
 // Compact markdown renderer for tool detail bodies. Same Streamdown pipeline
@@ -39,6 +40,25 @@ function tagged<T extends keyof typeof TAG_CLASSES>(Tag: T) {
 }
 
 function MarkdownAnchor({ children, className, href, ...rest }: ComponentProps<'a'>) {
+  const localFileUrl = localFileUrlFromMarkdownHref(href)
+
+  if (localFileUrl) {
+    return (
+      <a
+        className={cn('cursor-pointer font-medium underline underline-offset-4 decoration-current/30', className)}
+        href="#"
+        onClick={event => {
+          event.preventDefault()
+          event.stopPropagation()
+          openExternalLink(localFileUrl)
+        }}
+        title={localFileUrl}
+      >
+        {children}
+      </a>
+    )
+  }
+
   if (!href || !/^https?:\/\//i.test(href)) {
     return (
       <a
@@ -106,7 +126,7 @@ export function CompactMarkdown({ className, text }: { className?: string; text:
   return (
     <div className={cn('max-w-full text-xs leading-relaxed text-muted-foreground/90 wrap-anywhere', className)}>
       <Streamdown components={COMPONENTS} controls={false} mode="static" parseIncompleteMarkdown={false}>
-        {text}
+        {rewriteFileUrlsForStreamdown(text)}
       </Streamdown>
     </div>
   )
