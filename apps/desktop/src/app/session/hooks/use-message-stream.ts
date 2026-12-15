@@ -765,7 +765,15 @@ export function useMessageStream({
         }
 
         const finalText = coerceGatewayText(payload?.text) || coerceGatewayText(payload?.rendered)
-        completeAssistantMessage(sessionId, finalText)
+        if (payload?.status === 'error' || finalText.trim() === '(empty)') {
+          const errMsg =
+            finalText && finalText.trim() !== '(empty)'
+              ? finalText
+              : 'Gateway error: Emmy did not receive a usable response from the active model endpoint.'
+          failAssistantMessage(sessionId, errMsg)
+        } else {
+          completeAssistantMessage(sessionId, finalText)
+        }
 
         if (isActiveEvent) {
           setTurnStartedAt(null)

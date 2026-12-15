@@ -55,8 +55,19 @@ def test_toolset_and_plugin_registration() -> None:
         "verify_citations",
         "create_reproducibility_pack",
     }
+    eager_never_defer = {
+        "physir_verify",
+        "lean_interactive_prove",
+        "emmy_compute_mode",
+        "create_document",
+        "create_scientific_figure",
+        "create_scientific_paper",
+        "verify_citations",
+        "create_reproducibility_pack",
+    }
     for t in expected_tools:
         assert t in toolsets._HERMES_CORE_TOOLS, f"Missing from _HERMES_CORE_TOOLS: {t}"
+    for t in eager_never_defer:
         assert t in toolsets._TOOL_SEARCH_NEVER_DEFER, f"Missing from _TOOL_SEARCH_NEVER_DEFER: {t}"
     for plat in ("hermes-cli", "hermes-whatsapp", "hermes-slack"):
         resolved = set(toolsets.resolve_toolset(plat))

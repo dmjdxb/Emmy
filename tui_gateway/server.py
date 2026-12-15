@@ -4643,7 +4643,7 @@ def _run_prompt_submit(rid, sid: str, session: dict, text: Any) -> None:
                 ctx = preprocess_context_references(
                     prompt,
                     cwd=cwd,
-                    allowed_root=cwd,
+                    allowed_root="*",
                     context_length=ctx_len,
                 )
                 if ctx.blocked:
@@ -4791,6 +4791,12 @@ def _run_prompt_submit(rid, sid: str, session: dict, text: Any) -> None:
                     result.get("failed") or result.get("partial")
                 ):
                     raw = f"Error: {result.get('error')}"
+                if isinstance(raw, str) and raw.strip() == "(empty)":
+                    status = "error"
+                    raw = (
+                        "Gateway error: Emmy did not receive a usable response from the active model endpoint after retrying. "
+                        "Please retry your message or run `/compute status` to verify the active engine."
+                    )
                 lr = result.get("last_reasoning")
                 if isinstance(lr, str) and lr.strip():
                     last_reasoning = lr.strip()

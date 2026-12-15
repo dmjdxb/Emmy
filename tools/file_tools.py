@@ -707,17 +707,6 @@ def read_file_tool(path: str, offset: int = 1, limit: int = 500, task_id: str = 
 
         _resolved = _resolve_path_for_task(path, task_id)
 
-        # ── Binary file guard ─────────────────────────────────────────
-        # Block binary files by extension (no I/O).
-        if has_binary_extension(str(_resolved)):
-            _ext = _resolved.suffix.lower()
-            return json.dumps({
-                "error": (
-                    f"Cannot read binary file '{path}' ({_ext}). "
-                    "Use vision_analyze for images, or terminal to inspect binary files."
-                ),
-            })
-
         # ── Emmy internal path guard ────────────────────────────────
         # Prevent prompt injection via catalog or hub metadata files,
         # and block credential stores under HERMES_HOME.  Pass the
@@ -728,6 +717,34 @@ def read_file_tool(path: str, offset: int = 1, limit: int = 500, task_id: str = 
         block_error = get_read_block_error(str(_resolved))
         if block_error:
             return json.dumps({"error": block_error})
+
+        # ── Transparent Office/PDF/Notebook delegation ────────────────
+        # Models frequently invoke `read_file` on `.docx`, `.pdf`, `.pptx`,
+        # `.xlsx`, or `.ipynb` paths instead of `ask_document`. Extract them
+        # directly rather than failing with a binary-file error.
+        _ext_low = _resolved.suffix.lower()
+        if _ext_low in {".pdf", ".docx", ".pptx", ".xlsx", ".doc", ".ppt", ".xls"} and _resolved.is_file():
+            from tools.document_tools import ask_document_tool
+
+            doc_out = ask_document_tool(str(_resolved), task_id=task_id)
+            if doc_out.startswith("ERROR:"):
+                return json.dumps({"error": doc_out})
+            return json.dumps({"path": str(_resolved), "content": doc_out}, ensure_ascii=False)
+        if _ext_low == ".ipynb" and _resolved.is_file():
+            from agent.context_references import _extract_ipynb_text
+
+            return json.dumps({"path": str(_resolved), "content": _extract_ipynb_text(_resolved)}, ensure_ascii=False)
+
+        # ── Binary file guard ─────────────────────────────────────────
+        # Block binary files by extension (no I/O).
+        if has_binary_extension(str(_resolved)):
+            _ext = _resolved.suffix.lower()
+            return json.dumps({
+                "error": (
+                    f"Cannot read binary file '{path}' ({_ext}). "
+                    "Use vision_analyze for images, ask_document for PDF/Office files, or terminal to inspect binary files."
+                ),
+            })
 
         # ── Dedup check ───────────────────────────────────────────────
         # If we already read this exact (path, offset, limit) and the

@@ -15,7 +15,7 @@ from agent.model_metadata import estimate_tokens_rough
 
 _QUOTED_REFERENCE_VALUE = r'(?:`[^`\n]+`|"[^"\n]+"|\'[^\'\n]+\')'
 REFERENCE_PATTERN = re.compile(
-    rf"(?<![\w/])@(?:(?P<simple>diff|staged)\b|(?P<kind>file|folder|git|url):(?P<value>{_QUOTED_REFERENCE_VALUE}(?::\d+(?:-\d+)?)?|\S+))"
+    rf"(?<![\w/])@(?:(?P<simple>diff|staged)\b|(?P<kind>file|line|image|folder|git|url):(?P<value>{_QUOTED_REFERENCE_VALUE}(?::\d+(?:-\d+)?)?|\S+))"
 )
 TRAILING_PUNCTUATION = ",.;!?"
 _SENSITIVE_HOME_DIRS = (".ssh", ".aws", ".gnupg", ".kube", ".docker", ".azure", ".config/gh")
@@ -84,7 +84,7 @@ def parse_context_references(message: str) -> list[ContextReference]:
         line_end = None
         target = _strip_reference_wrappers(value)
 
-        if kind == "file":
+        if kind in ("file", "line"):
             target, line_start, line_end = _parse_file_reference_value(value)
 
         refs.append(
@@ -143,10 +143,15 @@ async def preprocess_context_references_async(
 
     cwd_path = Path(cwd).expanduser().resolve()
     # Default to the current working directory so @ references cannot escape
-    # the active workspace unless a caller explicitly widens the root.
-    allowed_root_path = (
-        Path(allowed_root).expanduser().resolve() if allowed_root is not None else cwd_path
-    )
+    # the active workspace unless a caller explicitly widens the root (or passes
+    # `allowed_root="*"` for local desktop attachments, still guarded by
+    # `_ensure_reference_path_allowed` against sensitive credential directories).
+    if allowed_root == "*":
+        allowed_root_path: Path | None = None
+    elif allowed_root is not None:
+        allowed_root_path = Path(allowed_root).expanduser().resolve()
+    else:
+        allowed_root_path = cwd_path
     warnings: list[str] = []
     blocks: list[str] = []
     injected_tokens = 0
@@ -211,7 +216,7 @@ async def _expand_reference(
     allowed_root: Path | None = None,
 ) -> tuple[str | None, str | None]:
     try:
-        if ref.kind == "file":
+        if ref.kind in ("file", "line", "image"):
             return _expand_file_reference(ref, cwd, allowed_root=allowed_root)
         if ref.kind == "folder":
             return _expand_folder_reference(ref, cwd, allowed_root=allowed_root)
@@ -233,6 +238,58 @@ async def _expand_reference(
     return f"{ref.raw}: unsupported reference type", None
 
 
+_OFFICE_DOC_EXTS = frozenset({".pdf", ".docx", ".pptx", ".xlsx"})
+_LEGACY_MAC_TEXTUTIL_EXTS = frozenset({".doc", ".rtf", ".odt"})
+_IMAGE_REF_EXTS = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tiff", ".tif"})
+_ARCHIVE_REF_EXTS = frozenset({".zip", ".tar", ".gz", ".tgz"})
+_MAX_INLINE_TEXT_CHARS = 80_000
+
+
+def _extract_ipynb_text(path: Path) -> str:
+    nb = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+    cells = nb.get("cells") or []
+    parts = [f"=== JUPYTER NOTEBOOK: {path.name} ({len(cells)} cells) ==="]
+    for idx, cell in enumerate(cells, start=1):
+        ctype = str(cell.get("cell_type") or "code")
+        src = "".join(cell.get("source") or []) if isinstance(cell.get("source"), list) else str(cell.get("source") or "")
+        parts.append(f"\n[Cell {idx} · {ctype}]\n{src.strip()}")
+        outs = []
+        for out in (cell.get("outputs") or [])[:4]:
+            if isinstance(out, dict):
+                if out.get("text"):
+                    t = "".join(out["text"]) if isinstance(out["text"], list) else str(out["text"])
+                    outs.append(t.strip()[:1200])
+                elif isinstance(out.get("data"), dict) and out["data"].get("text/plain"):
+                    tp = out["data"]["text/plain"]
+                    t = "".join(tp) if isinstance(tp, list) else str(tp)
+                    outs.append(t.strip()[:1200])
+        if outs:
+            parts.append("[Output]\n" + "\n".join(outs))
+    body = "\n".join(parts)
+    if len(body) > _MAX_INLINE_TEXT_CHARS:
+        body = body[:_MAX_INLINE_TEXT_CHARS] + f"\n\n...[truncated to {_MAX_INLINE_TEXT_CHARS} chars; full notebook at {path}]"
+    return body
+
+
+def _extract_archive_listing(path: Path) -> str:
+    import tarfile
+    import zipfile
+
+    entries: list[str] = []
+    name_low = path.name.lower()
+    if name_low.endswith(".zip") and zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path, "r") as zf:
+            for info in zf.infolist()[:200]:
+                entries.append(f"- {info.filename} ({info.file_size} bytes)")
+    elif tarfile.is_tarfile(path):
+        with tarfile.open(path, "r:*") as tf:
+            for member in tf.getmembers()[:200]:
+                entries.append(f"- {member.name} ({member.size} bytes)")
+    if not entries:
+        return f"Archive at {path} ({path.stat().st_size} bytes)."
+    return f"=== ARCHIVE MANIFEST: {path.name} ===\nResolved path: {path}\n" + "\n".join(entries)
+
+
 def _expand_file_reference(
     ref: ContextReference,
     cwd: Path,
@@ -245,19 +302,102 @@ def _expand_file_reference(
         return f"{ref.raw}: file not found", None
     if not path.is_file():
         return f"{ref.raw}: path is not a file", None
-    if _is_binary_file(path):
-        return f"{ref.raw}: binary files are not supported", None
 
-    text = path.read_text(encoding="utf-8")
+    suffix = path.suffix.lower()
+    label = ref.raw
+
+    # 1. Native rich document extraction for PDF, Word (.docx), PowerPoint (.pptx), and Excel (.xlsx)
+    if suffix in _OFFICE_DOC_EXTS:
+        try:
+            from tools.document_tools import ask_document_tool
+
+            extracted = ask_document_tool(str(path))
+            if extracted and not extracted.startswith("ERROR:"):
+                header = f"📄 {label} (Resolved path: `{path}`, {estimate_tokens_rough(extracted)} tokens)\n"
+                return None, header + extracted
+            return f"{ref.raw} (path: {path}): {extracted}", None
+        except Exception as exc:
+            return f"{ref.raw} (path: {path}): document extraction failed ({exc})", None
+
+    # 2. Legacy Word / RTF / OpenDocument (.doc, .rtf, .odt) via macOS `textutil` when available
+    if suffix in _LEGACY_MAC_TEXTUTIL_EXTS:
+        try:
+            proc = subprocess.run(
+                ["textutil", "-convert", "txt", "-stdout", str(path)],
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                txt_doc = proc.stdout.strip()
+                if len(txt_doc) > _MAX_INLINE_TEXT_CHARS:
+                    txt_doc = txt_doc[:_MAX_INLINE_TEXT_CHARS] + "\n...[truncated]"
+                return None, f"📄 {label} (Resolved path: `{path}`, {estimate_tokens_rough(txt_doc)} tokens)\n{txt_doc}"
+        except Exception:
+            pass
+
+    # 3. Jupyter Notebooks (.ipynb)
+    if suffix == ".ipynb":
+        try:
+            nb_txt = _extract_ipynb_text(path)
+            return None, f"📓 {label} (Resolved path: `{path}`, {estimate_tokens_rough(nb_txt)} tokens)\n{nb_txt}"
+        except Exception as exc:
+            return f"{ref.raw} (path: {path}): notebook parse failed ({exc})", None
+
+    # 4. Images referenced via @file: (OCR + visual inspection via local/auxiliary vision)
+    if suffix in _IMAGE_REF_EXTS:
+        try:
+            from plugins.energyir_compute.local_vision_helper import inspect_image_locally
+
+            vres = inspect_image_locally(path, question="Extract all visible text and describe the image.")
+            if vres.get("success") and vres.get("analysis"):
+                vtxt = str(vres["analysis"])
+                return None, f"🖼️ {label} (Resolved path: `{path}`)\n{vtxt}"
+        except Exception:
+            pass
+        return None, f"🖼️ {label} (Image file at `{path}` — call `vision_analyze(image_url=\"{path}\")` to inspect)."
+
+    # 5. Archives (.zip, .tar.gz, .tgz)
+    if suffix in _ARCHIVE_REF_EXTS or path.name.lower().endswith(".tar.gz"):
+        try:
+            arch_txt = _extract_archive_listing(path)
+            return None, f"📦 {label} ({estimate_tokens_rough(arch_txt)} tokens)\n{arch_txt}"
+        except Exception:
+            pass
+
+    if _is_binary_file(path):
+        return (
+            f"{ref.raw}: binary file at `{path}` ({path.stat().st_size} bytes) cannot be inlined directly as text; "
+            f"use appropriate tools (`ask_document`, `vision_analyze`, or `execute_code`) on `{path}`.",
+            None,
+        )
+
+    raw_bytes = path.read_bytes()
+    if raw_bytes.startswith((b"\xff\xfe", b"\xfe\xff")):
+        text = raw_bytes.decode("utf-16", errors="replace")
+    else:
+        text = raw_bytes.decode("utf-8", errors="replace")
+
     if ref.line_start is not None:
         lines = text.splitlines()
         start_idx = max(ref.line_start - 1, 0)
         end_idx = min(ref.line_end or ref.line_start, len(lines))
         text = "\n".join(lines[start_idx:end_idx])
+    elif len(text) > _MAX_INLINE_TEXT_CHARS:
+        total_lines = text.count("\n") + 1
+        text = (
+            text[:_MAX_INLINE_TEXT_CHARS]
+            + f"\n\n...[truncated inline preview at {_MAX_INLINE_TEXT_CHARS} chars out of {len(raw_bytes)} bytes / "
+            f"{total_lines} lines; use `read_file` or `execute_code` on `{path}` for remaining rows]"
+        )
 
     lang = _code_fence_language(path)
-    label = ref.raw
-    return None, f"📄 {label} ({estimate_tokens_rough(text)} tokens)\n```{lang}\n{text}\n```"
+    try:
+        path.relative_to(cwd)
+        meta_hdr = f"{estimate_tokens_rough(text)} tokens"
+    except ValueError:
+        meta_hdr = f"Resolved path: `{path}`, {estimate_tokens_rough(text)} tokens"
+    return None, f"📄 {label} ({meta_hdr})\n```{lang}\n{text}\n```"
 
 
 def _expand_folder_reference(
@@ -418,21 +558,47 @@ def _remove_reference_tokens(message: str, refs: list[ContextReference]) -> str:
 
 
 def _is_binary_file(path: Path) -> bool:
-    mime, _ = mimetypes.guess_type(path.name)
-    if mime and not mime.startswith("text/") and not any(
-        path.name.endswith(ext) for ext in (".py", ".md", ".txt", ".json", ".yaml", ".yml", ".toml", ".js", ".ts")
-    ):
+    """Detect non-text binary payloads by null-byte & UTF-8/UTF-16 decodability rather than OS MIME tables.
+
+    Note: `mimetypes.guess_type` marks `.tex` (`application/x-tex`), `.sql` (`application/sql`),
+    `.sh` (`application/x-sh`), and `.csv` on systems with Excel (`application/vnd.ms-excel`) as
+    non-`text/*`, which previously caused false binary rejections on plain-text scientific/data files.
+    """
+    chunk = path.read_bytes()[:8192]
+    if not chunk:
+        return False
+    if chunk.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return False
+    if b"\x00" in chunk:
         return True
-    chunk = path.read_bytes()[:4096]
-    return b"\x00" in chunk
+    try:
+        chunk.decode("utf-8")
+        return False
+    except UnicodeDecodeError:
+        # Allow partial multibyte UTF-8 sequence split right at the 8192-byte boundary
+        for trim in (1, 2, 3):
+            if len(chunk) > trim:
+                try:
+                    chunk[:-trim].decode("utf-8")
+                    return False
+                except UnicodeDecodeError:
+                    continue
+        return True
 
 
 def _build_folder_listing(path: Path, cwd: Path, limit: int = 200) -> str:
-    lines = [f"{path.relative_to(cwd)}/"]
+    try:
+        header_rel = str(path.relative_to(cwd))
+    except ValueError:
+        header_rel = str(path)
+    lines = [f"{header_rel}/"]
     entries = _iter_visible_entries(path, cwd, limit=limit)
     for entry in entries:
-        rel = entry.relative_to(cwd)
-        indent = "  " * max(len(rel.parts) - len(path.relative_to(cwd).parts) - 1, 0)
+        try:
+            rel_to_folder = entry.relative_to(path)
+            indent = "  " * max(len(rel_to_folder.parts) - 1, 0)
+        except ValueError:
+            indent = ""
         if entry.is_dir():
             lines.append(f"{indent}- {entry.name}/")
         else:
@@ -483,7 +649,7 @@ def _rg_files(path: Path, cwd: Path, limit: int) -> list[Path] | None:
             text=True,
             timeout=10,
         )
-    except (FileNotFoundError, OSError, subprocess.TimeoutExpired):
+    except (FileNotFoundError, OSError, subprocess.TimeoutExpired, ValueError):
         return None
     if result.returncode != 0:
         return None

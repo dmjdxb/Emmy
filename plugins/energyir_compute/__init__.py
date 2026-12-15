@@ -121,15 +121,13 @@ def _install_runtime_provider_hooks() -> None:
 
 
 def _install_toolset_and_autocomplete_hooks() -> None:
-    """Keep all 5 Frontier Science tools & `delegate_task` eager and populate `/compute` autocomplete."""
+    """Register all Frontier/Super/Publishing tools in `_HERMES_CORE_TOOLS` and populate `/compute` autocomplete."""
     try:
         import toolsets as _ts
 
-        for tname, *_ in FRONTIER_TOOL_SPECS:
+        for tname, *_ in (*FRONTIER_TOOL_SPECS, *ECORE_SUPERTOOL_SPECS):
             if tname not in _ts._HERMES_CORE_TOOLS:
                 _ts._HERMES_CORE_TOOLS.append(tname)
-            if hasattr(_ts, "_TOOL_SEARCH_NEVER_DEFER") and tname not in _ts._TOOL_SEARCH_NEVER_DEFER:
-                _ts._TOOL_SEARCH_NEVER_DEFER.append(tname)
 
         for pub_name, *_ in PUBLISHING_TOOL_SPECS:
             if pub_name not in _ts._HERMES_CORE_TOOLS:
@@ -147,12 +145,9 @@ def _install_toolset_and_autocomplete_hooks() -> None:
                 "create_scientific_paper",
                 "verify_citations",
                 "create_reproducibility_pack",
-                "skills_list",
-                "skill_view",
-                "skill_manage",
-                "arxiv_search",
-                "literature_search",
-                "delegate_task",
+                "physir_verify",
+                "lean_interactive_prove",
+                "emmy_compute_mode",
             ):
                 if extra_eager not in _ts._TOOL_SEARCH_NEVER_DEFER:
                     _ts._TOOL_SEARCH_NEVER_DEFER.append(extra_eager)
@@ -265,6 +260,7 @@ def _execute_compute_command(mode_arg: str) -> str:
 
 def register(ctx: Any) -> None:
     _install_runtime_provider_hooks()
+    _install_toolset_and_autocomplete_hooks()
 
     if hasattr(ctx, "register_tool"):
         for tname, schema, handler, emoji, desc in (*FRONTIER_TOOL_SPECS, *ECORE_SUPERTOOL_SPECS):
