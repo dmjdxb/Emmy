@@ -38,8 +38,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if ! gh release view "${{ github.ref_name }}" --repo dmjdxb/Emmy >/dev/null 2>&1; then
-            gh release create "${{ github.ref_name }}" --draft --title "${{ github.ref_name#v }}" --generate-notes --repo dmjdxb/Emmy
+          TAG="${{ github.ref_name }}"
+          TITLE="${TAG#v}"
+          if ! gh release view "$TAG" --repo dmjdxb/Emmy >/dev/null 2>&1; then
+            gh release create "$TAG" --draft --title "$TITLE" --generate-notes --repo dmjdxb/Emmy
           fi
 
   build:
