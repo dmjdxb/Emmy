@@ -93,6 +93,8 @@ _HERMES_CORE_TOOLS = [
     # EnergyIR Frontier Science, PhysIR/MathIR Triad & 1,000-Agent Discovery Guild
     "lean_theorem_search", "assimilate_paper_claim", "spec_crucible_check",
     "physir_verify", "autonomous_lab_discover", "mathir_prove",
+    "multiscale_dft_md_device", "cfd3d_unstructured_amr", "surrogate_certified_design",
+    "mathir_sparse_sos_2rdm", "autoformalize_paper_local", "triad_reproduce_attest",
     "frontier_discover", "emmy_compute_mode",
 ]
 
@@ -145,6 +147,8 @@ _TOOL_SEARCH_NEVER_DEFER = [
     # EnergyIR Frontier Science, Lean 4.33.1 Proof Bundles, Lab Discovery & M4 Max Benchmarks
     "lean_theorem_search", "assimilate_paper_claim", "spec_crucible_check",
     "physir_verify", "autonomous_lab_discover", "mathir_prove",
+    "multiscale_dft_md_device", "cfd3d_unstructured_amr", "surrogate_certified_design",
+    "mathir_sparse_sos_2rdm", "autoformalize_paper_local", "triad_reproduce_attest",
     "frontier_discover", "emmy_compute_mode",
     # NOTE: stats_test, literature_search and cite_check are intentionally NOT here.
     # They are occasional (a given turn rarely does a hypothesis test or a citation),
