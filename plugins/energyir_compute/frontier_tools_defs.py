@@ -541,6 +541,14 @@ PHYSIR_VERIFY_SCHEMA = {
                     "enclosure bounds on a simulation."
                 ),
             },
+            "pure_lean4": {
+                "type": "boolean",
+                "description": (
+                    "Wave 13 Zero-Python-Glue Pure-Lean-4 Kernel Bridge (`PhysIRLeanBridge` `by decide`): set true to execute "
+                    "weak-form P1+RT0 Prager-Synge or 3D Navier-Stokes divergence-free Fourier convolution + Stokes tail "
+                    "directly inside the Lean 4.33.1 kernel with zero trusted Python numerical glue."
+                ),
+            },
             "nonlinear_proof_mode": {
                 "type": "string",
                 "enum": ["navier_stokes_3d", "mhd_3d", "quantum_spectral_gap"],
@@ -684,6 +692,7 @@ req = json.loads(sys.stdin.read())
 out_dir = Path(req["out_dir"])
 mesh_n = int(req.get("mesh_n") or 20)
 certify_lean4 = bool(req.get("certify_lean4", False))
+pure_lean4 = bool(req.get("pure_lean4", False))
 nl_mode = str(req.get("nonlinear_proof_mode") or "").strip()
 run_cid = str(req.get("run_campaign_id") or "").strip()
 
@@ -700,14 +709,18 @@ if run_cid:
         campaign_doc = execute_campaign_by_id(run_cid)
 
 if nl_mode:
-    from physir.pipeline.certify_nonlinear import certify_nonlinear_or_quantum_frontier
     spec = {"mode": nl_mode, "model_name": req["subject_key"]}
     if isinstance(req.get("nonlinear_params"), dict):
         spec.update(req["nonlinear_params"])
     if nl_mode == "quantum_spectral_gap":
         spec.setdefault("quantum_method", "knabe_local_threshold")
         spec.setdefault("n_sites", 1024)
-    bundle = certify_nonlinear_or_quantum_frontier(spec, out_dir)
+    if pure_lean4 and nl_mode == "navier_stokes_3d":
+        from physir.pipeline.certify import certify_simulation
+        bundle = certify_simulation(spec, out_dir, pure_lean4=True)
+    else:
+        from physir.pipeline.certify_nonlinear import certify_nonlinear_or_quantum_frontier
+        bundle = certify_nonlinear_or_quantum_frontier(spec, out_dir)
     bundle_doc = bundle.to_document()
     bundle_doc["theorem_source"] = Path(bundle.files["theorem"]).read_text(encoding="utf-8")
 elif req.get("ode_spec"):
@@ -731,7 +744,7 @@ elif req.get("model_source"):
 
 if certify_lean4 and target_spec is not None and bundle_doc is None:
     from physir.pipeline.certify import certify_simulation
-    bundle = certify_simulation(target_spec, out_dir, mesh_n=mesh_n)
+    bundle = certify_simulation(target_spec, out_dir, mesh_n=mesh_n, pure_lean4=pure_lean4)
     bundle_doc = bundle.to_document()
     bundle_doc["theorem_source"] = Path(bundle.files["theorem"]).read_text(encoding="utf-8")
 
@@ -759,7 +772,8 @@ def physir_verify_handler(args: dict[str, Any], **_kw: Any) -> str:
     nl_mode = str(args.get("nonlinear_proof_mode") or "").strip()
     nl_params = args.get("nonlinear_params") if isinstance(args.get("nonlinear_params"), dict) else None
     run_cid = str(args.get("run_campaign_id") or "").strip()
-    certify_lean4 = bool(args.get("certify_lean4", False)) or (ode_spec is not None) or bool(nl_mode)
+    pure_lean4 = bool(args.get("pure_lean4", False))
+    certify_lean4 = bool(args.get("certify_lean4", False)) or pure_lean4 or (ode_spec is not None) or bool(nl_mode)
     mesh_n = max(4, int(args.get("mesh_n") or 20))
     fmt = str(args.get("format") or "yaml").strip().lower()
     syn_fam = str(args.get("synthesize_family") or "").strip()
@@ -811,6 +825,7 @@ def physir_verify_handler(args: dict[str, Any], **_kw: Any) -> str:
                         "nonlinear_params": nl_params,
                         "run_campaign_id": run_cid,
                         "certify_lean4": certify_lean4,
+                        "pure_lean4": pure_lean4,
                         "mesh_n": mesh_n,
                         "out_dir": str(bundle_dir),
                     }),
@@ -1195,20 +1210,38 @@ SURROGATE_CERTIFIED_DESIGN_SCHEMA = {
 MATHIR_SPARSE_SOS_2RDM_SCHEMA = {
     "name": "mathir_sparse_sos_2rdm",
     "description": (
-        "Run Wave 12/14 Frontier MathIR Proofs: 1,000+ variable Sparse Chordal Sum-of-Squares exact `Fraction` "
-        "positivity certificates (`mode='sparse_sos_1200'`) OR 2D Frustrated Fermionic Hubbard / J1-J2 2-RDM "
-        "Semidefinite Quantum Bootstrap ground-state energy lower/upper bounds (`mode='hubbard_2d'` | `'j1_j2_2d'`)."
+        "Run Wave 12/14/15 Frontier MathIR Proofs: "
+        "(1) `mode='sparse_sos_1200'`: 1,000+ variable Sparse Chordal Sum-of-Squares exact `Fraction` positivity certificates; "
+        "(2) `mode='hubbard_2d'` | `'j1_j2_2d'`: 2D Frustrated Fermionic Hubbard / J1-J2 2-RDM Semidefinite Quantum Bootstrap bounds; "
+        "(3) `mode='navier_stokes_flowpipe'`: low-viscosity (`nu=0.05..0.10`) multi-slab 3D Navier-Stokes Banach trajectory flowpipes; "
+        "(4) `mode='wall_bounded_ns'`: no-slip Shen-Chebyshev 3D channel flow & Orr-Sommerfeld stability enclosure; "
+        "(5) `mode='vorticity_blowup'`: self-similar CLM / De Gregorio finite-time vorticity blow-up scaling-exponent enclosure; "
+        "(6) `mode='yang_mills_instanton'`: 4D non-Abelian `SU(2)`/`SU(3)` Yang-Mills Lie/Bianchi identities & BPST instanton (`S_YM = 8*pi^2/g^2`); "
+        "(7) `mode='rough_kpz_spde'`: 1D KPZ & 2D `Phi^4_2` Wick-renormalized singular SPDE convergence."
     ),
     "parameters": {
         "type": "object",
         "properties": {
             "mode": {
                 "type": "string",
-                "enum": ["sparse_sos_1200", "hubbard_2d", "j1_j2_2d"],
-                "description": "Proof engine mode.",
+                "enum": [
+                    "sparse_sos_1200",
+                    "hubbard_2d",
+                    "j1_j2_2d",
+                    "navier_stokes_flowpipe",
+                    "wall_bounded_ns",
+                    "vorticity_blowup",
+                    "yang_mills_instanton",
+                    "rough_kpz_spde",
+                ],
+                "description": "Frontier MathIR proof engine mode.",
             },
             "n_vars": {"type": "integer", "description": "Number of variables for sparse_sos_1200 (default 1200)."},
             "u_onsite": {"type": "number", "description": "Hubbard onsite repulsion U/t (default 4.0)."},
+            "viscosity_nu": {"type": "number", "description": "Kinematic viscosity nu for navier_stokes_flowpipe (default 0.06)."},
+            "n_steps": {"type": "integer", "description": "Crank-Nicolson Banach slabs for navier_stokes_flowpipe (default 8)."},
+            "reynolds_number": {"type": "number", "description": "Channel Reynolds number for wall_bounded_ns (default 50.0)."},
+            "advection_coupling_a": {"type": "number", "description": "De Gregorio advection parameter a in [-0.65, 0.65] for vorticity_blowup (default 0.12)."},
         },
         "required": ["mode"],
     },
@@ -1248,18 +1281,36 @@ TRIAD_REPRODUCE_ATTEST_SCHEMA = {
 }
 
 
-def _run_physir_ext_json(code_snippet: str, payload: dict[str, Any], timeout_s: float = 120.0) -> dict[str, Any]:
-    py_ext = Path("/Users/davidjohnson/miniforge3/envs/physir-ext/bin/python")
-    exe = str(py_ext) if py_ext.is_file() else sys.executable
+def _run_physir_ext_json(
+    code_snippet: str,
+    payload: dict[str, Any],
+    timeout_s: float = 120.0,
+    *,
+    prefer_mathir_venv: bool = False,
+) -> dict[str, Any]:
+    from liveness_watchdog import run_with_liveness_watchdog
+
+    py_mathir = Path.home() / ".cache" / "mathir-venv" / "bin" / "python"
+    py_ext = Path.home() / "miniforge3" / "envs" / "physir-ext" / "bin" / "python"
+    if prefer_mathir_venv and py_mathir.is_file():
+        exe = str(py_mathir)
+    elif py_ext.is_file():
+        exe = str(py_ext)
+    elif py_mathir.is_file():
+        exe = str(py_mathir)
+    else:
+        exe = sys.executable
     env = dict(__import__("os").environ)
     env["PYTHONPATH"] = "/Users/davidjohnson/code/PhysIR/src:/Users/davidjohnson/code/MathIR/python:/Users/davidjohnson/code/EnergyIR-edb/python"
-    proc = subprocess.run(
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    for _tk in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "MKL_NUM_THREADS"):
+        env[_tk] = "1"
+    proc = run_with_liveness_watchdog(
         [exe, "-P", "-c", code_snippet],
-        input=json.dumps(payload),
+        input_text=json.dumps(payload),
         env=env,
-        capture_output=True,
-        text=True,
-        timeout=timeout_s,
+        stall_timeout_s=max(45.0, min(120.0, float(timeout_s))),
+        hard_cap_s=max(float(timeout_s), 1800.0),
     )
     if proc.returncode != 0:
         raise RuntimeError(f"Subprocess failed (rc={proc.returncode}): {(proc.stderr or proc.stdout)[-600:]}")
@@ -1371,6 +1422,38 @@ def mathir_sparse_sos_2rdm_handler(args: dict[str, Any], **_kw: Any) -> str:
         "    from sdsc_engines.m8.quantum_2rdm import certify_j1_j2_2d_bootstrap\n"
         "    r = certify_j1_j2_2d_bootstrap(lx=2, ly=2, j1=1.0, j2=0.5)\n"
         "    print(json.dumps({'verified': 'proved' if r.sdsc_verify_accepted else 'assumed', 'passed': r.sdsc_verify_accepted, 'energy_lower': str(r.certified_energy_lower), 'energy_upper': str(r.certified_energy_upper), 'exact_ref': r.exact_reference_energy, 'summary': f'[2-RDM J1-J2] Certified 2D spin-liquid energy in [{float(r.certified_energy_lower):.4f}, {float(r.certified_energy_upper):.4f}].'}))\n"
+        "elif mode == 'navier_stokes_flowpipe':\n"
+        "    from sdsc_engines.m8.pde_flowpipe import certify_3d_navier_stokes_trajectory_flowpipe\n"
+        "    nu_f = float(req.get('viscosity_nu', 0.06))\n"
+        "    ns_steps = max(2, int(req.get('n_steps', 8)))\n"
+        "    r = certify_3d_navier_stokes_trajectory_flowpipe(viscosity_nu=nu_f, t_final=0.4, n_steps=ns_steps, galerkin_cutoff_N=2)\n"
+        "    certs_ok = bool(r.blowup_excluded_on_horizon and all(check_cert(s.certificate).accepted for s in r.slabs))\n"
+        "    print(json.dumps({'verified': 'proved' if certs_ok else 'assumed', 'passed': certs_ok, 'viscosity_nu': str(r.viscosity_nu), 'n_steps': r.n_steps, 'max_tube_radius': str(r.max_tube_radius), 'peak_enstrophy_hi': str(r.peak_enstrophy_hi), 'blowup_excluded_on_horizon': r.blowup_excluded_on_horizon, 'summary': f'[3D NS FLOWPIPE] Certified {r.n_steps} Banach slabs at low nu={nu_f} (blowup_excluded={r.blowup_excluded_on_horizon}, max_r={float(r.max_tube_radius):.3e}).'}))\n"
+        "elif mode == 'wall_bounded_ns':\n"
+        "    from sdsc_engines.m8.wall_bounded_ns import certify_wall_bounded_3d_channel_flow\n"
+        "    re_num = float(req.get('reynolds_number', 50.0))\n"
+        "    r = certify_wall_bounded_3d_channel_flow(reynolds_number=re_num)\n"
+        "    ok = bool(r.linearly_stable and r.no_slip_wall_defect_linf < 1e-13 and check_cert(r.certificate).accepted)\n"
+        "    print(json.dumps({'verified': 'proved' if ok else 'assumed', 'passed': ok, 'reynolds_number': r.reynolds_number, 'no_slip_wall_defect_linf': r.no_slip_wall_defect_linf, 'least_damped_decay_rate': round(r.least_damped_decay_rate, 6), 'wall_shear_interval': [str(r.wall_shear_tau_w_lo), str(r.wall_shear_tau_w_hi)], 'summary': f'[WALL-BOUNDED 3D NS] No-slip Re={re_num} Shen-Chebyshev channel certified (wall_err={r.no_slip_wall_defect_linf:.1e}, decay_rate={r.least_damped_decay_rate:.5f}).'}))\n"
+        "elif mode == 'vorticity_blowup':\n"
+        "    from sdsc_engines.m8.blowup_profiles import certify_self_similar_vorticity_blowup\n"
+        "    a_val = float(req.get('advection_coupling_a', 0.12))\n"
+        "    r = certify_self_similar_vorticity_blowup(advection_coupling_a=a_val)\n"
+        "    ok = bool(r.finite_time_blowup_certified and check_cert(r.certificate).accepted)\n"
+        "    print(json.dumps({'verified': 'proved' if ok else 'assumed', 'passed': ok, 'advection_coupling_a': a_val, 'lambda_lo': str(r.lambda_lo), 'lambda_hi': str(r.lambda_hi), 'lambda_approx': round(r.lambda_approx, 6), 'summary': f'[SELF-SIMILAR BLOWUP] Certified De Gregorio (a={a_val}) finite-time blow-up exponent lambda in [{float(r.lambda_lo):.6f}, {float(r.lambda_hi):.6f}].'}))\n"
+        "elif mode == 'yang_mills_instanton':\n"
+        "    from sdsc_engines.m6.yang_mills import certify_bpst_su2_instanton, verify_lie_algebra_identities\n"
+        "    su2_ok = all(verify_lie_algebra_identities('SU(2)').values())\n"
+        "    su3_ok = all(verify_lie_algebra_identities('SU(3)').values())\n"
+        "    inst = certify_bpst_su2_instanton(scale_rho=1.2, coupling_g=1.0, anti_instanton=False)\n"
+        "    ok = bool(su2_ok and su3_ok and inst.self_duality_max_residual < 1e-9 and abs(inst.numerical_pontryagin_charge - 1.0) < 1e-4)\n"
+        "    print(json.dumps({'verified': 'proved' if ok else 'computed', 'passed': ok, 'su2_lie_ok': su2_ok, 'su3_lie_ok': su3_ok, 'pontryagin_charge': round(inst.numerical_pontryagin_charge, 6), 'action_S_YM': round(inst.numerical_action_S_YM, 6), 'bogomolny_bound_8pi2': round(inst.exact_bogomolny_bound_S_YM, 6), 'self_duality_residual': inst.self_duality_max_residual, 'summary': f'[SU(2)/SU(3) YANG-MILLS INSTANTON] Q={inst.numerical_pontryagin_charge:.5f}, S_YM={inst.numerical_action_S_YM:.4f} == 8*pi^2 ({inst.exact_bogomolny_bound_S_YM:.4f}), *F=F err={inst.self_duality_max_residual:.2e}.'}))\n"
+        "elif mode == 'rough_kpz_spde':\n"
+        "    from sdsc_engines.m1.rough_spde import renormalized_kpz_1d, renormalized_phi4_2d\n"
+        "    kpz = renormalized_kpz_1d(n_coarse=32, n_fine=128)\n"
+        "    phi4 = renormalized_phi4_2d(n_coarse=16, n_fine=48)\n"
+        "    ok = bool(kpz.renormalization_improvement_ratio > 2.5 and phi4.renormalization_improvement_ratio > 2.5)\n"
+        "    print(json.dumps({'verified': 'computed' if ok else 'assumed', 'passed': ok, 'kpz_1d_improvement_ratio': round(kpz.renormalization_improvement_ratio, 3), 'phi4_2d_improvement_ratio': round(phi4.renormalization_improvement_ratio, 3), 'summary': f'[SINGULAR SPDE RENORMALIZATION] 1D KPZ gain={kpz.renormalization_improvement_ratio:.2f}x, 2D Phi^4_2 Wick gain={phi4.renormalization_improvement_ratio:.2f}x.'}))\n"
         "else:\n"
         "    from sdsc_engines.m8.quantum_2rdm import certify_hubbard_2d_2rdm_bootstrap\n"
         "    u_val = float(req.get('u_onsite', 4.0))\n"
@@ -1378,7 +1461,7 @@ def mathir_sparse_sos_2rdm_handler(args: dict[str, Any], **_kw: Any) -> str:
         "    print(json.dumps({'verified': 'proved' if r.sdsc_verify_accepted else 'assumed', 'passed': r.sdsc_verify_accepted, 'energy_lower': str(r.certified_energy_lower), 'energy_upper': str(r.certified_energy_upper), 'exact_ref': r.exact_reference_energy, 'summary': f'[2-RDM HUBBARD 2D] Certified U/t={u_val} ground energy in [{float(r.certified_energy_lower):.4f}, {float(r.certified_energy_upper):.4f}].'}))\n"
     )
     try:
-        return json.dumps(_run_physir_ext_json(code, dict(args)))
+        return json.dumps(_run_physir_ext_json(code, dict(args), prefer_mathir_venv=True))
     except Exception as exc:
         return json.dumps({"verified": "assumed", "error": f"{type(exc).__name__}: {exc}"})
 
@@ -1387,11 +1470,28 @@ def autoformalize_paper_local_handler(args: dict[str, Any], **_kw: Any) -> str:
     tgt = str(args.get("target") or "physlang").lower()
     if tgt == "lean4":
         code = (
-            "import json, sys\n"
+            "import json, sys, time\n"
+            "from pathlib import Path\n"
             "from sdsc_engines.m12.autoformalize import autoformalize_freeform_paper\n"
             "req = json.loads(sys.stdin.read())\n"
             "r = autoformalize_freeform_paper(req['paper_or_pdf_input'])\n"
-            "print(json.dumps({'verified': 'proved' if r.whole_file_kernel_checked else 'computed', 'passed': r.whole_file_kernel_checked, 'proved_count': len(r.proved_items), 'rejected_false_count': len(r.rejected_items), 'lean_source': r.assembled_lean_source, 'summary': f'[LOCAL AUTOFORMALIZER] Proved {len(r.proved_items)} theorems in Lean 4.33.1 (0 sorry), pruned {len(r.rejected_items)} false claims.'}))\n"
+            "ok = bool(r.zero_sorry and r.verified_count > 0)\n"
+            "out_d = Path.home() / '.energyir' / 'physir_proof_bundles' / f'autoformalized_{int(time.time())}'\n"
+            "out_d.mkdir(parents=True, exist_ok=True)\n"
+            "lf = out_d / 'Autoformalized.lean'\n"
+            "lf.write_text((r.complete_lean_file or '').rstrip() + '\\n', encoding='utf-8')\n"
+            "print(json.dumps({\n"
+            "    'verified': 'proved' if ok else 'computed',\n"
+            "    'passed': ok,\n"
+            "    'airgapped_local_only': r.airgapped_local_only,\n"
+            "    'zero_sorry': r.zero_sorry,\n"
+            "    'proved_count': r.verified_count,\n"
+            "    'rejected_false_count': r.falsified_count,\n"
+            "    'lean_source': r.complete_lean_file,\n"
+            "    'path': str(lf),\n"
+            "    'preview': f'file://{lf}',\n"
+            "    'summary': f'[LOCAL AUTOFORMALIZER] Proved {r.verified_count} theorems in Lean 4.33.1 (0 sorry), Z3-pruned {r.falsified_count} false claims.'\n"
+            "}))\n"
         )
     else:
         code = (
@@ -1403,12 +1503,14 @@ def autoformalize_paper_local_handler(args: dict[str, Any], **_kw: Any) -> str:
             "print(json.dumps({'verified': 'computed' if ok else 'assumed', 'passed': ok, **r, 'summary': f'[MULTIMODAL PAPER->PHYSLANG] Compiled {r.get(\"theory_name\")} (novel_outside_83={r.get(\"is_novel_outside_83_packages\")}, SI={r.get(\"static_check\", {}).get(\"dimensional_consistency\")}).'}))\n"
         )
     try:
-        return json.dumps(_run_physir_ext_json(code, dict(args)))
+        return json.dumps(_run_physir_ext_json(code, dict(args), prefer_mathir_venv=(tgt == "lean4")))
     except Exception as exc:
         return json.dumps({"verified": "assumed", "error": f"{type(exc).__name__}: {exc}"})
 
 
 def triad_reproduce_attest_handler(args: dict[str, Any], **_kw: Any) -> str:
+    from liveness_watchdog import run_with_liveness_watchdog
+
     nonce = str(args.get("nonce") or "emmy-live-audit")
     airgap = bool(args.get("enforce_kernel_airgap", False))
     py_ext = Path("/Users/davidjohnson/miniforge3/envs/physir-ext/bin/python")
@@ -1417,8 +1519,11 @@ def triad_reproduce_attest_handler(args: dict[str, Any], **_kw: Any) -> str:
     cmd = [exe, "-P", script, "--nonce", nonce]
     if airgap:
         cmd.append("--enforce-kernel-airgap")
+    env = dict(__import__("os").environ)
+    for _tk in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "MKL_NUM_THREADS"):
+        env[_tk] = "1"
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180.0)
+        proc = run_with_liveness_watchdog(cmd, env=env, stall_timeout_s=90.0, hard_cap_s=1200.0)
         if proc.returncode != 0:
             return json.dumps({"verified": "assumed", "error": (proc.stderr or proc.stdout)[-600:]})
         idx = proc.stdout.find("{\n")

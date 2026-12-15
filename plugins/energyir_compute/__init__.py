@@ -23,6 +23,7 @@ for _dev_p in ("/Users/davidjohnson/code/EnergyIR-edb/src", "/Users/davidjohnson
         sys.path.insert(0, _dev_p)
 
 from citation_verifier import VERIFY_CITATIONS_SCHEMA, handle_verify_citations  # noqa: E402
+from ecore_science_supertools import ECORE_SUPERTOOL_SPECS  # noqa: E402
 from frontier_tools_defs import FRONTIER_TOOL_SPECS, _always_available  # noqa: E402
 from local_engine_manager import (  # noqa: E402
     download_local_model_bundle,
@@ -98,6 +99,16 @@ def _install_runtime_provider_hooks() -> None:
                 def _wrapped_extras(*, reasoning_config=None, model=None, **context):
                     bu = str(context.get("base_url") or (_rcfg.load_config().get("model") or {}).get("base_url") or "").lower()
                     if "127.0.0.1" in bu or "localhost" in bu:
+                        eff_raw = ""
+                        if isinstance(reasoning_config, dict):
+                            if reasoning_config.get("enabled") is False:
+                                eff_raw = "quick"
+                            else:
+                                eff_raw = str(reasoning_config.get("effort") or "")
+                        elif isinstance(reasoning_config, str):
+                            eff_raw = reasoning_config
+                        if eff_raw:
+                            return {"extra_body": {"x_emmy_effort": eff_raw}}, {}
                         return {}, {}
                     return _orig_extras(reasoning_config=reasoning_config, model=model, **context)
 
@@ -256,7 +267,7 @@ def register(ctx: Any) -> None:
     _install_runtime_provider_hooks()
 
     if hasattr(ctx, "register_tool"):
-        for tname, schema, handler, emoji, desc in FRONTIER_TOOL_SPECS:
+        for tname, schema, handler, emoji, desc in (*FRONTIER_TOOL_SPECS, *ECORE_SUPERTOOL_SPECS):
             try:
                 ctx.register_tool(
                     name=tname,

@@ -90,11 +90,13 @@ _HERMES_CORE_TOOLS = [
     # contradictions. Enabled but DEFERRED (not in never-defer below): discovered
     # via tool_search only when recording/recalling, so zero per-turn token cost.
     "kb_record", "kb_recall",
-    # EnergyIR Frontier Science, PhysIR/MathIR Triad & 1,000-Agent Discovery Guild
+    # EnergyIR Frontier Science, PhysIR/MathIR Triad, Waves 1-19 & E-Core Scientific Super-Tools
     "lean_theorem_search", "assimilate_paper_claim", "spec_crucible_check",
     "physir_verify", "autonomous_lab_discover", "mathir_prove",
     "multiscale_dft_md_device", "cfd3d_unstructured_amr", "surrogate_certified_design",
     "mathir_sparse_sos_2rdm", "autoformalize_paper_local", "triad_reproduce_attest",
+    "lean_interactive_prove", "pslq_symbolic_discover", "sat_combinatorial_solve",
+    "arxiv_tex_assimilate", "eda_and_fuzzer_verify",
     "frontier_discover", "emmy_compute_mode",
 ]
 
@@ -144,11 +146,13 @@ _TOOL_SEARCH_NEVER_DEFER = [
     # via tool_search and wrongly concluded "no Lean checker available"). A check_fn-gated
     # heavy tool is strictly better visible-when-available than deferred.
     "lean_check",
-    # EnergyIR Frontier Science, Lean 4.33.1 Proof Bundles, Lab Discovery & M4 Max Benchmarks
+    # EnergyIR Frontier Science, Lean 4.33.1 Proof Bundles, Waves 1-19 & E-Core Super-Tools
     "lean_theorem_search", "assimilate_paper_claim", "spec_crucible_check",
     "physir_verify", "autonomous_lab_discover", "mathir_prove",
     "multiscale_dft_md_device", "cfd3d_unstructured_amr", "surrogate_certified_design",
     "mathir_sparse_sos_2rdm", "autoformalize_paper_local", "triad_reproduce_attest",
+    "lean_interactive_prove", "pslq_symbolic_discover", "sat_combinatorial_solve",
+    "arxiv_tex_assimilate", "eda_and_fuzzer_verify",
     "frontier_discover", "emmy_compute_mode",
     # NOTE: stats_test, literature_search and cite_check are intentionally NOT here.
     # They are occasional (a given turn rarely does a hypothesis test or a citation),
