@@ -610,7 +610,17 @@ def compile_scientific_paper(args: Dict[str, Any]) -> Dict[str, Any]:
     import typst  # type: ignore
 
     from citation_verifier import resolve_verified_bibliography
+    from office_artifact_tool import _coerce_json_list
     from scientific_figure_studio import render_equation_to_images
+
+    args = dict(args or {})
+    args["sections"] = _coerce_json_list(args.get("sections"), dicts_only=True)
+    if isinstance(args.get("authors"), str):
+        args["authors"] = _coerce_json_list(args["authors"], dicts_only=False)
+    if isinstance(args.get("affiliations"), str):
+        args["affiliations"] = _coerce_json_list(args["affiliations"], dicts_only=False)
+    if isinstance(args.get("references"), str):
+        args["references"] = _coerce_json_list(args["references"], dicts_only=False)
 
     title = str(args.get("title") or "Scientific Manuscript").strip()
     pdf_path = _resolve_pdf_path(args.get("output_path"), title)

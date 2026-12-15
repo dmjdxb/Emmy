@@ -1312,10 +1312,10 @@ class AIAgent:
         assistant_message,
         messages: Optional[list] = None,
     ) -> bool:
-        """Detect conservative stop->length misreports for Ollama-hosted GLM models."""
+        """Detect conservative stop->length misreports for local OpenAI-compatible & Ollama/GLM models."""
         if finish_reason != "stop" or self.api_mode != "chat_completions":
             return False
-        if not self._is_ollama_glm_backend():
+        if not (self._is_ollama_glm_backend() or bool(self.base_url and is_local_endpoint(self.base_url))):
             return False
         if not any(
             isinstance(msg, dict) and msg.get("role") == "tool"

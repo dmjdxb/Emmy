@@ -219,6 +219,8 @@ const AssistantMessage: FC<{ onBranchInNewChat?: (messageId: string) => void }> 
   }, [messageText])
 
   const messageStatus = useAuiState(s => s.message.status?.type)
+  const threadRunning = useAuiState(s => s.thread.isRunning)
+  const isActivelyWorking = Boolean(threadRunning && messageStatus === 'running')
   const isPlaceholder = messageStatus === 'running' && content.length === 0
   const interruptedOnly = useMemo(() => isInterruptedOnlyMessage(messageText), [messageText])
   const enterRef = useEnterAnimation(messageStatus === 'running', `assistant-message:${messageId}`)
@@ -244,6 +246,7 @@ const AssistantMessage: FC<{ onBranchInNewChat?: (messageId: string) => void }> 
       >
         {hoistedTodos.length > 0 && <HoistedTodoPanel todos={hoistedTodos} />}
         <MessagePrimitive.Parts components={MESSAGE_PARTS_COMPONENTS} />
+        {isActivelyWorking && <AssistantWorkingIndicator content={content} />}
         {previewTargets.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-2">
             {previewTargets.map(target => (
@@ -284,12 +287,64 @@ const StatusRow: FC<{ children: ReactNode; label: string } & React.ComponentProp
   </div>
 )
 
+function humanizeActiveToolName(rawName: string): string {
+  return rawName
+    .trim()
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b[a-z]/g, ch => ch.toUpperCase())
+}
+
+function activeToolLabelFromContent(content: unknown): string | null {
+  if (!Array.isArray(content)) {
+    return null
+  }
+
+  for (let idx = content.length - 1; idx >= 0; idx -= 1) {
+    const part = content[idx] as { result?: unknown; toolName?: unknown; type?: unknown } | null
+
+    if (part && part.type === 'tool-call' && part.result === undefined && typeof part.toolName === 'string') {
+      if (part.toolName === 'todo') {
+        continue
+      }
+
+      return humanizeActiveToolName(part.toolName)
+    }
+  }
+
+  return null
+}
+
+const AssistantWorkingIndicator: FC<{ content: unknown }> = ({ content }) => {
+  const elapsed = useElapsedSeconds()
+  const activeTool = useMemo(() => activeToolLabelFromContent(content), [content])
+  const statusText = activeTool ? `Emmy is running ${activeTool}…` : 'Emmy is working…'
+
+  return (
+    <div
+      aria-label="Emmy is working"
+      aria-live="polite"
+      className="mt-2 inline-flex max-w-full items-center gap-2 rounded-full border border-border/60 bg-muted/35 px-2.5 py-1 text-xs text-muted-foreground"
+      data-slot="aui_assistant-working"
+      role="status"
+    >
+      <Loader2Icon aria-hidden="true" className="size-3.5 shrink-0 animate-spin text-emerald-600 dark:text-emerald-400" />
+      <span className="truncate font-medium text-foreground/85">{statusText}</span>
+      <ActivityTimerText seconds={elapsed} />
+    </div>
+  )
+}
+
 const ResponseLoadingIndicator: FC = () => {
   const elapsed = useElapsedSeconds()
 
   return (
-    <StatusRow data-slot="aui_response-loading" label="Emmy is loading a response">
-      <span aria-hidden="true" className="dither inline-block size-3 rounded-[2px] text-midground/80 animate-pulse" />
+    <StatusRow
+      className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-muted/35 px-2.5 py-1 text-xs"
+      data-slot="aui_response-loading"
+      label="Emmy is loading a response"
+    >
+      <Loader2Icon aria-hidden="true" className="size-3.5 shrink-0 animate-spin text-emerald-600 dark:text-emerald-400" />
+      <span className="font-medium text-foreground/85">Emmy is working…</span>
       <ActivityTimerText seconds={elapsed} />
     </StatusRow>
   )

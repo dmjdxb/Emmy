@@ -1053,9 +1053,61 @@ CREATE_DOCUMENT_SCHEMA: Dict[str, Any] = {
             "html_content": {"type": "string"},
             "markdown_content": {"type": "string"},
         },
-        "required": ["format", "title"],
+        "required": ["format"],
     },
 }
+
+
+_LATEX_JSON_BACKSLASH_RE = re.compile(
+    r'\\(?:'
+    r'(?=(?:nabla|nu|neq|neg|notin|ni|natural|beta|binom|bar|bf|big|Big|cdot|chi|cos|Delta|delta|div|dots|'
+    r'epsilon|eta|exists|forall|frac|Gamma|gamma|geq|grad|hbar|infty|int|kappa|Lambda|lambda|langle|lceil|'
+    r'left|leq|lfloor|lim|ln|log|mathbf|mathcal|mathrm|mathbb|mu|omega|Omega|oplus|otimes|partial|perp|'
+    r'Phi|phi|Pi|pi|pm|prod|Psi|psi|quad|qquad|rangle|rceil|rfloor|rho|rightarrow|Rightarrow|right|'
+    r'sigma|Sigma|sin|sqrt|subset|subseteq|sum|tan|tau|theta|Theta|times|to|text|tilde|uparrow|upsilon|'
+    r'varepsilon|varphi|varpi|varrho|varsigma|vartheta|vec|wedge|xi|Xi|zeta)\b)'
+    r'|(?=[^"\\/bfnrtu])'
+    r')'
+)
+
+
+def _coerce_json_list(raw_val: Any, *, dicts_only: bool = False) -> List[Any]:
+    """Coerce list, dict, or JSON-encoded string (even containing unescaped LaTeX backslashes) to a list."""
+    if raw_val is None:
+        return []
+    parsed: Any = raw_val
+    if isinstance(raw_val, str):
+        st = raw_val.strip()
+        if not st:
+            return []
+        for candidate in (st, _LATEX_JSON_BACKSLASH_RE.sub(r"\\\\", st)):
+            try:
+                parsed = json.loads(candidate)
+                break
+            except Exception:
+                continue
+        else:
+            try:
+                import ast
+
+                parsed = ast.literal_eval(_LATEX_JSON_BACKSLASH_RE.sub(r"\\\\", st))
+            except Exception:
+                return [] if dicts_only else [st]
+    if isinstance(parsed, dict):
+        parsed = [parsed]
+    if not isinstance(parsed, list):
+        return []
+    if dicts_only:
+        out_dicts: List[Dict[str, Any]] = []
+        for item in parsed:
+            if isinstance(item, dict):
+                norm_item = dict(item)
+                for nested_k in ("metrics", "bullets", "left_bullets", "right_bullets", "paragraphs", "equations", "images", "captions", "table", "headers", "rows"):
+                    if isinstance(norm_item.get(nested_k), str) and norm_item[nested_k].strip().startswith("["):
+                        norm_item[nested_k] = _coerce_json_list(norm_item[nested_k], dicts_only=(nested_k == "metrics"))
+                out_dicts.append(norm_item)
+        return out_dicts
+    return list(parsed)
 
 
 def handle_create_document(args: Dict[str, Any], **kwargs: Any) -> str:
@@ -1074,15 +1126,24 @@ def handle_create_document(args: Dict[str, Any], **kwargs: Any) -> str:
     if fmt not in {"pptx", "docx", "xlsx", "pdf", "html", "md"}:
         return json.dumps({"success": False, "error": f"Unsupported format '{fmt}'. Choose pptx, docx, xlsx, pdf, html, or md."})
 
-    title = str(args.get("title") or "Emmy Deliverable").strip()
+    slides = _coerce_json_list(args.get("slides"), dicts_only=True)
+    sections = _coerce_json_list(args.get("sections"), dicts_only=True)
+    items = slides or sections
+    sheets = _coerce_json_list(args.get("sheets"), dicts_only=True)
+    references = _coerce_json_list(args.get("references"), dicts_only=False)
+
+    raw_title = str(args.get("title") or "").strip()
+    if not raw_title:
+        if slides and str(slides[0].get("title") or "").strip():
+            raw_title = str(slides[0]["title"]).strip()
+        elif sections and str(sections[0].get("heading") or sections[0].get("title") or "").strip():
+            raw_title = str(sections[0].get("heading") or sections[0].get("title")).strip()
+        elif args.get("output_path"):
+            raw_title = Path(str(args["output_path"])).stem.replace("_", " ").strip()
+    title = raw_title or "Emmy Deliverable"
     subtitle = str(args.get("subtitle") or "").strip()
     theme = str(args.get("theme") or "dark").strip().lower()
     out_path = _resolve_output_path(args.get("output_path"), title, fmt)
-    slides = [s for s in (args.get("slides") or []) if isinstance(s, dict)]
-    sections = [s for s in (args.get("sections") or []) if isinstance(s, dict)]
-    items = slides or sections
-    sheets = [s for s in (args.get("sheets") or []) if isinstance(s, dict)]
-    references = list(args.get("references") or [])
     verify_online = bool(args.get("verify_citations_online", True))
 
     try:
