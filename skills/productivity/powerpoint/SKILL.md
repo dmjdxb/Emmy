@@ -11,45 +11,32 @@ platforms: [linux, macos, windows]
 
 Use this skill any time a .pptx file is involved in any way — as input, output, or both. This includes: creating slide decks, pitch decks, or presentations; reading, parsing, or extracting text from any .pptx file (even if the extracted content will be used elsewhere, like in an email or summary); editing, modifying, or updating existing presentations; combining or splitting slide files; working with templates, layouts, speaker notes, or comments. Trigger whenever the user mentions "deck," "slides," "presentation," or references a .pptx filename, regardless of what they plan to do with the content afterward. If a .pptx file needs to be opened, created, or touched, use this skill.
 
-## Quick Reference
+## Quick Reference (Native Emmy Frontier Presentation Studio)
 
-| Task | Guide |
-|------|-------|
-| Read/analyze content | `python -m markitdown presentation.pptx` |
-| Edit or create from template | Read [editing.md](editing.md) |
-| Create from scratch | Read [pptxgenjs.md](pptxgenjs.md) |
+| Task | Built-In Emmy Tool |
+|------|--------------------|
+| Create widescreen 16:9 `.pptx` with 600-DPI equations, inline Matplotlib `chart`s, vector `steps` arrows & themed `table`s | `create_document(format="pptx", theme="midnight_executive", title=..., slides=[...])` |
+| Read / extract text, tables & speaker notes from any `.pptx` | `ask_document(path="presentation.pptx")` or `read_file(path="presentation.pptx")` |
+| Render all slides to `1333x750` PNGs + `contact_sheet.png` & run 12-point visual/content QA | `inspect_document_visuals(path="presentation.pptx")` |
+| Read full multi-format authoring rubric (`.pptx`, `.docx`, `.pdf`) | `skill_view("frontier-presentations-and-docs")` |
 
 ---
 
 ## Reading Content
 
-```bash
-# Text extraction
-python -m markitdown presentation.pptx
-
-# Visual overview
-python scripts/thumbnail.py presentation.pptx
-
-# Raw XML
-python scripts/office/unpack.py presentation.pptx unpacked/
-```
+Call `ask_document(path="presentation.pptx")` (or attach `@file:presentation.pptx`) to extract every slide's title, text boxes, tables, and speaker notes offline.
 
 ---
 
-## Editing Workflow
+## Creating Presentations (`create_document(format="pptx")`)
 
-**Read [editing.md](editing.md) for full details.**
-
-1. Analyze template with `thumbnail.py`
-2. Unpack → manipulate slides → edit content → clean → pack
-
----
-
-## Creating from Scratch
-
-**Read [pptxgenjs.md](pptxgenjs.md) for full details.**
-
-Use when no template or reference presentation is available.
+Every multi-slide scientific or executive presentation MUST vary visual layouts across:
+- **Equation Decomposition**: `{"title": "...", "equations": ["\\\\rho (\\\\partial_t u + (u \\\\cdot \\\\nabla) u) = -\\\\nabla p + \\\\mu \\\\nabla^2 u + f", "\\\\nabla \\\\cdot u = 0"], "left_title": "Inertia & Convection (LHS)", "left_bullets": [...], "right_title": "Pressure & Viscous Forces (RHS)", "right_bullets": [...]}`
+- **Quantitative Data / Function Chart**: `{"title": "...", "bullets": [...], "chart": {"type": "line", "title": "...", "x_label": "...", "y_label": "...", "x": [...], "series": [{"label": "...", "y": [...]}]}}`
+- **Vector Process Flow**: `{"title": "...", "steps": ["Stage 1: ...", "Stage 2: ...", "Stage 3: ...", "Stage 4: ..."], "takeaway": "..."}`
+- **Hero KPI Callouts**: `{"title": "...", "metrics": [{"value": "...", "label": "...", "delta": "..."}], "takeaway": "..."}`
+- **Executive Data Table**: `{"title": "...", "table": [["Column 1", "Column 2", "Column 3"], ["...", "...", "..."]], "takeaway": "..."}`
+- **2x2 Bento Feature Grid**: `{"title": "...", "bullets": ["Lead 1: 18-28 word explanation...", "Lead 2: ...", "Lead 3: ...", "Lead 4: ..."]}`
 
 ---
 
@@ -209,29 +196,7 @@ Report ALL issues found, including minor ones.
 
 ---
 
-## Converting to Images
+## Converting to Images & Running Visual QA (Built-In Cross-Platform)
 
-Convert presentations to individual slide images for visual inspection:
-
-```bash
-python scripts/office/soffice.py --headless --convert-to pdf output.pptx
-pdftoppm -jpeg -r 150 output.pdf slide
-```
-
-This creates `slide-01.jpg`, `slide-02.jpg`, etc.
-
-To re-render specific slides after fixes:
-
-```bash
-pdftoppm -jpeg -r 150 -f N -l N output.pdf slide-fixed
-```
-
----
-
-## Dependencies
-
-- `pip install "markitdown[pptx]"` - text extraction
-- `pip install Pillow` - thumbnail grids
-- `npm install -g pptxgenjs` - creating from scratch
-- LibreOffice (`soffice`) - PDF conversion (auto-configured for sandboxed environments via `scripts/office/soffice.py`)
-- Poppler (`pdftoppm`) - PDF to images
+Call `inspect_document_visuals(path="/path/to/output.pptx")` (also run automatically inside `create_document`).
+This rasterizes every slide to `1333x750` PNGs (`slide_01.png .. slide_NN.png`) plus `contact_sheet.png` using Emmy's bundled `python-pptx` + `Pillow` engine (zero `soffice` or `pdftoppm` required on macOS, Windows, or Linux) and checks for blank slides, missing visuals, shallow bullets, truncated citations, and overflow. You can inspect `contact_sheet.png` directly with `vision_analyze`.

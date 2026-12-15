@@ -456,20 +456,26 @@ def render_equation_to_images(
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    theme_low = (theme or "light").strip().lower()
-    is_dark = theme_low in {"dark", "energyir_dark", "oxford_navy"}
-    fg = "#E6F1FF" if theme_low == "oxford_navy" else ("#F8FAFC" if is_dark else "#0F172A")
-    bg = "#112240" if theme_low == "oxford_navy" else ("#1E293B" if is_dark else "#FFFFFF")
+    from visual_layout_auditor import resolve_theme
+
+    t_name, pal = resolve_theme(theme)
+    is_dark = t_name not in {"light", "nature_ivory"}
+    fg = "#{:02X}{:02X}{:02X}".format(*pal["fg"]) if is_dark else "#0F172A"
+    bg = "#{:02X}{:02X}{:02X}".format(*pal["card"]) if is_dark else "#FFFFFF"
 
     clean = (latex_expr or "").strip()
     if clean.startswith("$$") and clean.endswith("$$") and len(clean) > 4:
         clean = clean[2:-2].strip()
     elif clean.startswith("$") and clean.endswith("$") and len(clean) > 2:
         clean = clean[1:-1].strip()
+    clean = re.sub(
+        r"\\text\{([^{}]*)\}",
+        lambda m: r"\mathrm{" + m.group(1).replace(" ", r"\ ") + "}",
+        clean,
+    )
     clean = (
         clean.replace(r"\implies", r"\Rightarrow")
         .replace(r"\iff", r"\Leftrightarrow")
-        .replace(r"\text{", r"\mathrm{")
     )
     wrapped = f"${clean}$"
 

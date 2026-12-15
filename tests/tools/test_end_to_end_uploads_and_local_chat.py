@@ -403,3 +403,11 @@ def test_pptx_keynote_builder_and_whatsapp_file_delivery_and_typo_healing(tmp_pa
     assert len(wa_files) == 1 and Path(wa_files[0]).resolve() == out_pptx.resolve()
     assert "file://" not in wa_clean
 
+    # Verify inspect_document_visuals rasterizes slides + contact_sheet.png and passes QA
+    from plugins.energyir_compute.document_qa_critic import handle_inspect_document_visuals
+
+    vis_qa = json.loads(handle_inspect_document_visuals({"path": str(out_pptx)}))
+    assert vis_qa["success"] is True and vis_qa["zero_blank_slides"] is True
+    assert Path(vis_qa["contact_sheet_png"]).is_file()
+
+

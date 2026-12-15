@@ -23,6 +23,7 @@ for _dev_p in ("/Users/davidjohnson/code/EnergyIR-edb/src", "/Users/davidjohnson
         sys.path.insert(0, _dev_p)
 
 from citation_verifier import VERIFY_CITATIONS_SCHEMA, handle_verify_citations  # noqa: E402
+from document_qa_critic import INSPECT_DOCUMENT_VISUALS_SCHEMA, handle_inspect_document_visuals  # noqa: E402
 from ecore_science_supertools import ECORE_SUPERTOOL_SPECS  # noqa: E402
 from frontier_tools_defs import FRONTIER_TOOL_SPECS, _always_available  # noqa: E402
 from local_engine_manager import (  # noqa: E402
@@ -39,6 +40,7 @@ from scientific_paper_compiler import CREATE_SCIENTIFIC_PAPER_SCHEMA, handle_cre
 
 PUBLISHING_TOOL_SPECS = (
     ("create_document", CREATE_DOCUMENT_SCHEMA, handle_create_document, "📊"),
+    ("inspect_document_visuals", INSPECT_DOCUMENT_VISUALS_SCHEMA, handle_inspect_document_visuals, "🔍"),
     ("create_scientific_figure", CREATE_SCIENTIFIC_FIGURE_SCHEMA, handle_create_scientific_figure, "📈"),
     ("create_scientific_paper", CREATE_SCIENTIFIC_PAPER_SCHEMA, handle_create_scientific_paper, "📜"),
     ("verify_citations", VERIFY_CITATIONS_SCHEMA, handle_verify_citations, "📚"),
@@ -141,6 +143,7 @@ def _install_toolset_and_autocomplete_hooks() -> None:
                 "image_generate",
                 "ask_document",
                 "create_document",
+                "inspect_document_visuals",
                 "create_scientific_figure",
                 "create_scientific_paper",
                 "verify_citations",

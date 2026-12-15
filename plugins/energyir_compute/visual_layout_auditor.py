@@ -53,6 +53,26 @@ THEMES: Dict[str, Dict[str, Tuple[int, int, int]]] = {
         "badge_bg": (19, 78, 74),
         "badge_fg": (153, 246, 228),
     },
+    "midnight_executive": {
+        "bg": (13, 19, 43),
+        "card": (24, 34, 72),
+        "stroke": (53, 71, 122),
+        "fg": (248, 250, 255),
+        "sub": (180, 198, 231),
+        "accent": (125, 211, 252),
+        "badge_bg": (20, 83, 45),
+        "badge_fg": (187, 247, 208),
+    },
+    "teal_research": {
+        "bg": (9, 28, 36),
+        "card": (16, 44, 56),
+        "stroke": (33, 78, 94),
+        "fg": (240, 253, 250),
+        "sub": (153, 196, 204),
+        "accent": (45, 212, 191),
+        "badge_bg": (17, 94, 89),
+        "badge_fg": (167, 243, 208),
+    },
 }
 
 
@@ -62,6 +82,10 @@ def resolve_theme(theme_name: str) -> Tuple[str, Dict[str, Tuple[int, int, int]]
         return "dark", THEMES["dark"]
     if raw in {"academic_light", "light", "white"}:
         return "light", THEMES["light"]
+    if raw in {"executive", "midnight"}:
+        return "midnight_executive", THEMES["midnight_executive"]
+    if raw in {"teal"}:
+        return "teal_research", THEMES["teal_research"]
     if raw in THEMES:
         return raw, THEMES[raw]
     return "dark", THEMES["dark"]
@@ -127,7 +151,7 @@ def audit_and_normalize_slides(slides: List[Dict[str, Any]], theme_name: str = "
         )
         bullets = [str(b).strip() for b in (sc.get("bullets") or []) if str(b).strip()]
         max_items = 5 if has_right_visual else 6
-        max_chars = 380 if has_right_visual else 540
+        max_chars = 580 if has_right_visual else 820
 
         if len(bullets) > max_items or sum(len(b) for b in bullets) > max_chars:
             chunks = _chunk_bullets_by_budget(bullets, max_items=max_items, max_chars=max_chars)

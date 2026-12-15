@@ -98,6 +98,8 @@ _HERMES_CORE_TOOLS = [
     "lean_interactive_prove", "pslq_symbolic_discover", "sat_combinatorial_solve",
     "arxiv_tex_assimilate", "eda_and_fuzzer_verify",
     "frontier_discover", "emmy_compute_mode",
+    "create_document", "inspect_document_visuals", "create_scientific_figure",
+    "create_scientific_paper", "verify_citations", "create_reproducibility_pack",
 ]
 
 # Progressive-tool-disclosure never-defer set (used ONLY by tools/tool_search.py).
@@ -129,7 +131,7 @@ _TOOL_SEARCH_NEVER_DEFER = [
     "skills_list", "skill_view", "skill_manage",
     # Web search + extraction, screenshot vision, cover art, and scientific publishing suite
     "web_search", "web_extract",
-    "vision_analyze", "image_generate", "ask_document", "create_document",
+    "vision_analyze", "image_generate", "ask_document", "create_document", "inspect_document_visuals",
     "create_scientific_figure", "create_scientific_paper", "verify_citations", "create_reproducibility_pack",
     # Everyday verification — Emmy's core loop, kept instant
     "symbolic_check", "numeric_verify", "units_check",
