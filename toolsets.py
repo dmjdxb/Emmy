@@ -95,6 +95,7 @@ _HERMES_CORE_TOOLS = [
     "physir_verify", "autonomous_lab_discover", "mathir_prove",
     "multiscale_dft_md_device", "cfd3d_unstructured_amr", "surrogate_certified_design",
     "mathir_sparse_sos_2rdm", "autoformalize_paper_local", "triad_reproduce_attest",
+    "geometric_wave_reason",
     "lean_interactive_prove", "pslq_symbolic_discover", "sat_combinatorial_solve",
     "arxiv_tex_assimilate", "eda_and_fuzzer_verify",
     "frontier_discover", "emmy_compute_mode",

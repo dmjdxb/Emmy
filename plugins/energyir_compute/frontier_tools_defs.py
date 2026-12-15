@@ -1540,6 +1540,61 @@ def triad_reproduce_attest_handler(args: dict[str, Any], **_kw: Any) -> str:
         return json.dumps({"verified": "assumed", "error": f"{type(exc).__name__}: {exc}"})
 
 
+GEOMETRIC_WAVE_REASON_SCHEMA = {
+    "name": "geometric_wave_reason",
+    "description": (
+        "Execute zero-token / ultra-low-Joule multi-step deduction via the 5-Layer EnergyIR MM v2 (II_{9,1} "
+        "Honeycomb + Spin(8) Triality + W(E8)/Tropical Kaleidoscope + Cellular Sheaf Surface-Code Repair) and "
+        "EnergyIR Wave v2 (Graphene Dirac Spinors + Chi^(2) Modus-Ponens/E-Graphs + Floquet Induction) engine."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "mode": {
+                "type": "string",
+                "enum": [
+                    "weyl_orbit",
+                    "tropical_inequality",
+                    "sheaf_equation_repair",
+                    "chi2_horn_egraph",
+                    "floquet_induction",
+                    "spin8_triality",
+                ],
+                "description": "Geometric-wave reasoning operator to run in 48 MB SLC.",
+            },
+            "params": {
+                "type": "object",
+                "description": "Mode-specific parameters (e.g. start_2e8/goal_2e8, edges/plaquettes, triads, floquet_u).",
+            },
+        },
+        "required": ["mode", "params"],
+    },
+}
+
+
+def geometric_wave_reason_handler(args: dict[str, Any], **_kw: Any) -> str:
+    for _p in ("/Users/davidjohnson/code/MathIR/python", "/Users/davidjohnson/code/PhysIR/src"):
+        if Path(_p).is_dir() and _p not in sys.path:
+            sys.path.insert(0, _p)
+    try:
+        from dataclasses import asdict
+        from energy.products.energyir_ij.geometric_wave_engine import GeometricWaveReasoningEngine
+
+        eng = GeometricWaveReasoningEngine(capacity_cells=512)
+        rec = eng.reason(str(args["mode"]), dict(args.get("params") or {}))
+        out = asdict(rec)
+        out["verified"] = "proved" if rec.verified else "assumed"
+        out["passed"] = bool(rec.verified)
+        out["summary"] = (
+            f"[GEOMETRIC-WAVE {rec.task_kind.upper()}] tier={rec.tier_executed}, "
+            f"tokens_emitted={rec.think_tokens_emitted} (eliminated={rec.think_tokens_eliminated}), "
+            f"wall={rec.wall_us:.1f} us, energy={rec.estimated_joules:.6f} J."
+        )
+        return json.dumps(out)
+    except Exception as exc:
+        return json.dumps({"verified": "assumed", "passed": False, "error": f"{type(exc).__name__}: {exc}"})
+
+
 FRONTIER_TOOL_SPECS = (
     ("lean_theorem_search", LEAN_THEOREM_SEARCH_SCHEMA, lean_theorem_search_handler, "🏛️", "Search local Lean 4 theorems + SI physics laws in <5 ms."),
     ("assimilate_paper_claim", ASSIMILATE_PAPER_CLAIM_SCHEMA, assimilate_paper_claim_handler, "🔬", "Assimilate & test paper equations via SI dimensional, limit & UV anomaly crucible."),
@@ -1553,6 +1608,7 @@ FRONTIER_TOOL_SPECS = (
     ("mathir_sparse_sos_2rdm", MATHIR_SPARSE_SOS_2RDM_SCHEMA, mathir_sparse_sos_2rdm_handler, "🧮", "Prove 1,200+ variable Sparse Chordal SOS bounds & 2D Hubbard/J1-J2 2-RDM Quantum Bootstrap brackets."),
     ("autoformalize_paper_local", AUTOFORMALIZE_PAPER_LOCAL_SCHEMA, autoformalize_paper_local_handler, "📑", "100% local air-gapped free-form LaTeX -> Lean 4.33.1 autoformalizer & multimodal PDF/plot -> PhysLang compiler."),
     ("triad_reproduce_attest", TRIAD_REPRODUCE_ATTEST_SCHEMA, triad_reproduce_attest_handler, "🛡️", "Run air-gapped 7-pillar live nonce reproduction & Ed25519 UF_IMMUTABLE WORM attestation."),
+    ("geometric_wave_reason", GEOMETRIC_WAVE_REASON_SCHEMA, geometric_wave_reason_handler, "🔷", "Execute 0-token II_{9,1} Honeycomb + Graphene Wave v2 geometric deduction, equation repair & Floquet induction."),
     ("frontier_discover", FRONTIER_DISCOVER_SCHEMA, frontier_discover_handler, "🌌", "Run EnergyIR's 1,000-Agent Triad (PhysIR + MathIR) & Frontier Scientific Discovery Guild."),
     ("emmy_compute_mode", EMMY_COMPUTE_MODE_SCHEMA, emmy_compute_mode_handler, "⚡", "Inspect, download, or toggle Emmy's EnergyIR compute mode (`local` | `cloud` | `auto` | `download`)."),
 )
