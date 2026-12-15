@@ -442,6 +442,156 @@ def _plot_panel(ax: Any, spec: Dict[str, Any], palette: List[str], fg_color: str
     ax.set_ylabel(y_label)
 
 
+def unescape_latex_math(raw: str) -> str:
+    """Collapse JSON double-escaped LaTeX backslashes (`\\\\frac` -> `\\frac`) and strip display-math wrappers."""
+    s = str(raw or "").strip()
+    for _ in range(3):
+        nxt = re.sub(r"\\\\(?=[A-Za-z|{}()\[\]_])", r"\\", s)
+        if nxt == s:
+            break
+        s = nxt
+    s = re.sub(r"\\begin\{(?:aligned|align\*?|equation\*?|gather\*?)\}", "", s)
+    s = re.sub(r"\\end\{(?:aligned|align\*?|equation\*?|gather\*?)\}", "", s)
+    if s.startswith("$$") and s.endswith("$$") and len(s) > 4:
+        s = s[2:-2].strip()
+    elif s.startswith("$") and s.endswith("$") and len(s) > 2:
+        s = s[1:-1].strip()
+    elif s.startswith(r"\[") and s.endswith(r"\]") and len(s) > 4:
+        s = s[2:-2].strip()
+    elif s.startswith(r"\(") and s.endswith(r"\)") and len(s) > 4:
+        s = s[2:-2].strip()
+    s = s.replace("&=", "=").replace("& =", "=")
+    return s.strip()
+
+
+def split_multi_equations(raw: str) -> List[str]:
+    """Split pipe-separated (`eq1 | eq2`, preserving `||u||` norms) or multi-line LaTeX into individual equations."""
+    s = unescape_latex_math(raw)
+    if not s:
+        return []
+    # Split on newline, LaTeX row-break `\\ ` (not followed by command letters), or single ` | ` (even when followed by `||u||`)
+    parts = re.split(r"\n+|\\\\(?:\s+|$)|\s+(?<!\|)\|(?!\|)\s+", s)
+    return [p.strip().strip("$").strip() for p in parts if p and p.strip().strip("$").strip()]
+
+
+_LATEX_TO_UNICODE_TOKENS = (
+    (r"\partial", "∂"),
+    (r"\nabla", "∇"),
+    (r"\Delta", "Δ"),
+    (r"\delta", "δ"),
+    (r"\alpha", "α"),
+    (r"\beta", "β"),
+    (r"\gamma", "γ"),
+    (r"\Gamma", "Γ"),
+    (r"\lambda", "λ"),
+    (r"\Lambda", "Λ"),
+    (r"\mu", "μ"),
+    (r"\nu", "ν"),
+    (r"\omega", "ω"),
+    (r"\Omega", "Ω"),
+    (r"\pi", "π"),
+    (r"\Pi", "Π"),
+    (r"\rho", "ρ"),
+    (r"\sigma", "σ"),
+    (r"\Sigma", "Σ"),
+    (r"\tau", "τ"),
+    (r"\theta", "θ"),
+    (r"\Theta", "Θ"),
+    (r"\phi", "φ"),
+    (r"\varphi", "φ"),
+    (r"\Phi", "Φ"),
+    (r"\psi", "ψ"),
+    (r"\Psi", "Ψ"),
+    (r"\epsilon", "ε"),
+    (r"\varepsilon", "ε"),
+    (r"\eta", "η"),
+    (r"\kappa", "κ"),
+    (r"\xi", "ξ"),
+    (r"\zeta", "ζ"),
+    (r"\infty", "∞"),
+    (r"\cdot", "·"),
+    (r"\times", "×"),
+    (r"\pm", "±"),
+    (r"\leq", "≤"),
+    (r"\le", "≤"),
+    (r"\geq", "≥"),
+    (r"\ge", "≥"),
+    (r"\neq", "≠"),
+    (r"\ne", "≠"),
+    (r"\approx", "≈"),
+    (r"\equiv", "≡"),
+    (r"\sim", "∼"),
+    (r"\in", "∈"),
+    (r"\notin", "∉"),
+    (r"\subset", "⊂"),
+    (r"\subseteq", "⊆"),
+    (r"\forall", "∀"),
+    (r"\exists", "∃"),
+    (r"\Rightarrow", "⇒"),
+    (r"\implies", "⇒"),
+    (r"\Leftrightarrow", "⇔"),
+    (r"\iff", "⇔"),
+    (r"\rightarrow", "→"),
+    (r"\to", "→"),
+    (r"\sum", "∑"),
+    (r"\prod", "∏"),
+    (r"\int", "∫"),
+    (r"\mathcal{L}", "ℒ"),
+    (r"\mathcal{H}", "ℋ"),
+    (r"\mathcal{O}", "𝒪"),
+    (r"\mathbb{R}", "ℝ"),
+    (r"\mathbb{C}", "ℂ"),
+    (r"\mathbb{Z}", "ℤ"),
+    (r"\mathbb{N}", "ℕ"),
+    (r"\mathbb{Q}", "ℚ"),
+    (r"\|", "‖"),
+    ("||", "‖"),
+)
+
+_SUP_MAP = str.maketrans("0123456789+-=()nTi", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿᵀⁱ")
+_SUB_MAP = str.maketrans("0123456789+-=()ijknmt", "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ᵢⱼₖₙₘₜ")
+
+
+def latex_to_human_unicode_math(raw: str) -> str:
+    """Convert raw LaTeX math into clean human-readable Unicode math (zero `\\frac` or `\\nabla` leakage)."""
+    s = unescape_latex_math(raw)
+    if not s:
+        return ""
+    for _ in range(4):
+        nxt = re.sub(
+            r"\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}",
+            lambda m: (
+                f"{m.group(1).strip()}/{m.group(2).strip()}"
+                if len(m.group(1).strip()) <= 4 and len(m.group(2).strip()) <= 4
+                else f"({m.group(1).strip()}) / ({m.group(2).strip()})"
+            ),
+            s,
+        )
+        if nxt == s:
+            break
+        s = nxt
+    s = re.sub(r"\\sqrt\s*\{([^{}]+)\}", r"√(\1)", s)
+    s = re.sub(r"\\(?:mathbf|mathrm|mathcal|mathbb|mathit|text|operatorname)\s*\{([^{}]*)\}", r"\1", s)
+    for k, v in sorted(_LATEX_TO_UNICODE_TOKENS, key=lambda kv: -len(kv[0])):
+        s = s.replace(k, v)
+    s = s.replace(r"\left", "").replace(r"\right", "").replace(r"\,", " ").replace(r"\;", " ").replace(r"\quad", "  ")
+    s = re.sub(
+        r"\^\{([0-9+\-=()nTi]+)\}|\^([0-9nTi])",
+        lambda m: (m.group(1) or m.group(2)).translate(_SUP_MAP),
+        s,
+    )
+    s = re.sub(
+        r"_\{([0-9+\-=()ijknmt]+)\}|_([0-9ijknmt])",
+        lambda m: (m.group(1) or m.group(2)).translate(_SUB_MAP),
+        s,
+    )
+    s = re.sub(r"_\{([^{}]+)\}", r"_\1", s)
+    s = re.sub(r"\^\{([^{}]+)\}", r"^\1", s)
+    s = re.sub(r"\\([A-Za-z]+)", r"\1", s)
+    s = s.replace("{", "").replace("}", "")
+    return re.sub(r"\s{2,}", " ", s).strip()
+
+
 def render_equation_to_images(
     latex_expr: str,
     out_stem: Path,
@@ -450,56 +600,94 @@ def render_equation_to_images(
     fontsize: int = 20,
     dpi: int = 600,
 ) -> Dict[str, str]:
-    """Render a LaTeX math equation into crisp 600-DPI PNG + vector SVG + PDF files."""
+    """Render single or multi-line LaTeX equations into crisp 600-DPI PNG + vector SVG + PDF files."""
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    from visual_layout_auditor import resolve_theme
+    from visual_layout_auditor import is_dark_theme, resolve_theme
 
     t_name, pal = resolve_theme(theme)
-    is_dark = t_name not in {"light", "nature_ivory"}
+    is_dark = is_dark_theme(t_name, pal)
     fg = "#{:02X}{:02X}{:02X}".format(*pal["fg"]) if is_dark else "#0F172A"
     bg = "#{:02X}{:02X}{:02X}".format(*pal["card"]) if is_dark else "#FFFFFF"
 
-    clean = (latex_expr or "").strip()
-    if clean.startswith("$$") and clean.endswith("$$") and len(clean) > 4:
-        clean = clean[2:-2].strip()
-    elif clean.startswith("$") and clean.endswith("$") and len(clean) > 2:
-        clean = clean[1:-1].strip()
-    clean = re.sub(
-        r"\\text\{([^{}]*)\}",
-        lambda m: r"\mathrm{" + m.group(1).replace(" ", r"\ ") + "}",
-        clean,
-    )
-    clean = (
-        clean.replace(r"\implies", r"\Rightarrow")
-        .replace(r"\iff", r"\Leftrightarrow")
-    )
-    wrapped = f"${clean}$"
+    lines = split_multi_equations(latex_expr) or [unescape_latex_math(latex_expr)]
 
-    plt.rcParams["mathtext.fontset"] = "stix"
-    fig = plt.figure(figsize=(0.1, 0.1), dpi=dpi)
-    fig.patch.set_facecolor(bg)
-    fig.patch.set_alpha(1.0)
-    txt = fig.text(0.5, 0.5, wrapped, fontsize=fontsize, color=fg, ha="center", va="center")
+    def _prepare_stix_line(one: str) -> str:
+        c = unescape_latex_math(one)
+        c = re.sub(
+            r"\\(?:text|operatorname)\{([^{}]*)\}",
+            lambda m: r"\mathrm{" + m.group(1).replace(" ", r"\ ") + "}",
+            c,
+        )
+        c = re.sub(r"\\norm\{([^{}]*)\}", r"\|\1\|", c)
+        c = re.sub(r"\\abs\{([^{}]*)\}", r"|\1|", c)
+        c = (
+            c.replace("||", r"\|")
+            .replace(r"\implies", r"\Rightarrow")
+            .replace(r"\iff", r"\Leftrightarrow")
+            .replace(r"\coloneqq", ":=")
+            .replace(r"\defeq", ":=")
+        )
+        c = re.sub(r"\\le(?![A-Za-z])", r"\\leq", c)
+        c = re.sub(r"\\ge(?![A-Za-z])", r"\\geq", c)
+        c = re.sub(r"\\ne(?![A-Za-z])", r"\\neq", c)
+        return f"${c}$"
+
+    max_len = max((len(ln) for ln in lines), default=20)
+    eff_fs = fontsize
+    if len(lines) >= 3 or max_len > 95:
+        eff_fs = max(13, int(fontsize * 0.72))
+    elif len(lines) == 2 or max_len > 65:
+        eff_fs = max(15, int(fontsize * 0.84))
 
     png_path = out_stem.with_suffix(".png")
     svg_path = out_stem.with_suffix(".svg")
     pdf_path = out_stem.with_suffix(".pdf")
-    try:
-        fig.canvas.draw()
-        renderer = fig.canvas.get_renderer()
-        bbox = txt.get_window_extent(renderer=renderer)
-        w_in = max(1.4, bbox.width / dpi + 0.45)
-        h_in = max(0.55, bbox.height / dpi + 0.32)
-        fig.set_size_inches(w_in, h_in)
-        fig.savefig(png_path, dpi=dpi, facecolor=bg, bbox_inches="tight", pad_inches=0.14, transparent=False)
-        fig.savefig(svg_path, facecolor=bg, bbox_inches="tight", pad_inches=0.14, transparent=False)
-        fig.savefig(pdf_path, facecolor=bg, bbox_inches="tight", pad_inches=0.14)
-    finally:
-        plt.close(fig)
+
+    plt.rcParams["mathtext.fontset"] = "stix"
+    rendered_ok = False
+    for use_unicode_fallback in (False, True):
+        fig = plt.figure(figsize=(0.1, 0.1), dpi=dpi)
+        fig.patch.set_facecolor(bg)
+        fig.patch.set_alpha(1.0)
+        try:
+            disp_lines = [
+                latex_to_human_unicode_math(ln) if use_unicode_fallback else _prepare_stix_line(ln)
+                for ln in lines[:4]
+            ]
+            joined = "\n".join(disp_lines)
+            txt = fig.text(
+                0.5,
+                0.5,
+                joined,
+                fontsize=eff_fs,
+                color=fg,
+                ha="center",
+                va="center",
+                linespacing=1.55,
+                family="DejaVu Sans" if use_unicode_fallback else None,
+            )
+            fig.canvas.draw()
+            renderer = fig.canvas.get_renderer()
+            bbox = txt.get_window_extent(renderer=renderer)
+            w_in = max(1.4, bbox.width / dpi + 0.45)
+            h_in = max(0.55, bbox.height / dpi + 0.34)
+            fig.set_size_inches(w_in, h_in)
+            fig.savefig(png_path, dpi=dpi, facecolor=bg, bbox_inches="tight", pad_inches=0.14, transparent=False)
+            fig.savefig(svg_path, facecolor=bg, bbox_inches="tight", pad_inches=0.14, transparent=False)
+            fig.savefig(pdf_path, facecolor=bg, bbox_inches="tight", pad_inches=0.14)
+            rendered_ok = True
+            break
+        except Exception:
+            continue
+        finally:
+            plt.close(fig)
+
+    if not rendered_ok:
+        raise RuntimeError(f"Unable to render equation: {latex_expr[:80]}")
 
     return {"png": str(png_path), "svg": str(svg_path), "pdf": str(pdf_path)}
 
@@ -963,11 +1151,12 @@ def create_scientific_figure_files(args: Dict[str, Any]) -> Dict[str, Any]:
 
 def handle_create_scientific_figure(args: Dict[str, Any], **kwargs: Any) -> str:
     """Tool entry point for `create_scientific_figure`."""
-    from path_linker import auto_linkify_local_paths
+    from path_linker import auto_linkify_local_paths, record_created_artifact
 
     try:
         res = create_scientific_figure_files(args or {})
         files = res["files"]
+        record_created_artifact(Path(files["png"]))
         res["clickable_links"] = auto_linkify_local_paths(
             f"PNG (600 DPI): {files['png']} | Vector SVG: {files['svg']} | Vector PDF: {files['pdf']}"
         )

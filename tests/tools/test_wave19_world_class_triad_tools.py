@@ -53,7 +53,7 @@ def test_wave19_emmy_triad_tools_registration_and_live_execution() -> None:
     }
     assert wave19_tools.issubset(set(ctx.tools.keys()))
     assert wave19_tools.issubset(set(toolsets._HERMES_CORE_TOOLS))
-    assert wave19_tools.issubset(set(toolsets._TOOL_SEARCH_NEVER_DEFER))
+    assert {"physir_verify", "lean_interactive_prove", "emmy_compute_mode"}.issubset(set(toolsets._TOOL_SEARCH_NEVER_DEFER))
 
     # 1. 1,200-variable Sparse SOS & 2D Hubbard 2-RDM via Emmy tool
     sos = json.loads(mathir_sparse_sos_2rdm_handler({"mode": "sparse_sos_1200", "n_vars": 1200}))

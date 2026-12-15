@@ -139,7 +139,9 @@ _UNICODE_MATH_TO_LATEX = (
 
 
 def _normalize_equation_latex(eq_raw: str) -> str:
-    s = (eq_raw or "").strip().strip("$").strip()
+    from scientific_figure_studio import unescape_latex_math
+
+    s = unescape_latex_math(eq_raw)
     for uni, ltx in _UNICODE_MATH_TO_LATEX:
         if uni in s:
             s = s.replace(uni, ltx)
@@ -149,13 +151,19 @@ def _normalize_equation_latex(eq_raw: str) -> str:
 def _render_slide_equation_png(eq_latex: Any, cache_dir: Path, idx: int, theme_key: str) -> Optional[Path]:
     try:
         from PIL import Image  # type: ignore
-        from scientific_figure_studio import render_equation_to_images
+        from scientific_figure_studio import render_equation_to_images, split_multi_equations
 
-        eq_items = [str(e).strip() for e in (eq_latex if isinstance(eq_latex, (list, tuple)) else [eq_latex]) if str(e or "").strip()]
+        raw_list = eq_latex if isinstance(eq_latex, (list, tuple)) else [eq_latex]
+        eq_items: List[str] = []
+        for item in raw_list:
+            for piece in split_multi_equations(str(item or "")):
+                if piece and piece not in eq_items:
+                    eq_items.append(piece)
         if not eq_items:
             return None
 
         cache_dir.mkdir(parents=True, exist_ok=True)
+        fs_target = 22 if len(eq_items) == 1 else (18 if len(eq_items) == 2 else 15)
         rendered_parts: List[Path] = []
         for sub_i, raw_one in enumerate(eq_items[:3]):
             stem = cache_dir / f"eq_render_{idx}_{sub_i}"
@@ -164,7 +172,7 @@ def _render_slide_equation_png(eq_latex: Any, cache_dir: Path, idx: int, theme_k
                 if not cand_eq:
                     continue
                 try:
-                    res = render_equation_to_images(cand_eq, stem, theme=theme_key, fontsize=22, dpi=600)
+                    res = render_equation_to_images(cand_eq, stem, theme=theme_key, fontsize=fs_target, dpi=600)
                     p = Path(res["png"])
                     if p.is_file():
                         rendered_parts.append(p)
@@ -201,6 +209,24 @@ def _clean_slide_text(raw: Any, *, strip_side_prefix: bool = False) -> str:
     if strip_side_prefix:
         s = re.sub(r"^(?:Left|Right)\s*(?:Column|Card|Side)?\s*:\s*", "", s, flags=re.IGNORECASE)
     s = re.sub(r"\*\*([^*]+)\*\*", r"\1", s)
+    # Convert inline `$...$` math or raw LaTeX commands inside prose into clean Unicode math
+    if "$" in s or "\\" in s or "^" in s:
+        try:
+            from scientific_figure_studio import latex_to_human_unicode_math
+
+            s = re.sub(r"\$([^$]+)\$", lambda m: latex_to_human_unicode_math(m.group(1)), s)
+            if re.search(r"\\\\?(?:frac|partial|nabla|cdot|mathcal|mathbf|mathrm|mathbb|leq|geq|times|pm|approx|in|alpha|beta|gamma|lambda|nu|omega|sigma|pi)\b", s):
+                s = latex_to_human_unicode_math(s)
+            else:
+                s = (
+                    s.replace("^T", "ᵀ")
+                    .replace("^2", "²")
+                    .replace("^3", "³")
+                    .replace("^4", "⁴")
+                    .replace("_{L^2}", "_(L²)")
+                )
+        except Exception:
+            pass
     return s.strip()
 
 
@@ -320,10 +346,10 @@ def _render_inline_chart_png(chart_spec: Any, cache_dir: Path, idx: int, theme_k
         import matplotlib.pyplot as plt
         import numpy as np
         from scientific_figure_studio import DARK_PALETTE, OKABE_ITO, _safe_eval_numpy_expr
-        from visual_layout_auditor import resolve_theme
+        from visual_layout_auditor import is_dark_theme, resolve_theme
 
         t_name, pal = resolve_theme(theme_key)
-        is_dark = t_name not in {"light", "nature_ivory"}
+        is_dark = is_dark_theme(t_name, pal)
         bg_hex = "#{:02X}{:02X}{:02X}".format(*pal["card"]) if is_dark else "#FFFFFF"
         fg_hex = "#{:02X}{:02X}{:02X}".format(*pal["fg"]) if is_dark else "#0F172A"
         sub_hex = "#{:02X}{:02X}{:02X}".format(*pal["sub"]) if is_dark else "#475569"
@@ -473,6 +499,127 @@ def _fit_picture(slide: Any, img_p: Path, box_left: float, box_top: float, box_w
         return False
 
 
+def _add_native_pptx_chart(
+    slide: Any,
+    chart_spec: Any,
+    box_left: float,
+    box_top: float,
+    box_w: float,
+    box_h: float,
+    pal: Dict[str, Any],
+    font_body: str = "Calibri",
+) -> bool:
+    """Create a real native, clickable/editable PowerPoint chart when categorical/series data is supplied."""
+    if isinstance(chart_spec, str) and chart_spec.strip().startswith("{"):
+        try:
+            chart_spec = json.loads(chart_spec.strip(), strict=False)
+        except Exception:
+            return False
+    if not isinstance(chart_spec, dict) or not chart_spec:
+        return False
+    if chart_spec.get("functions") or chart_spec.get("expr") or chart_spec.get("y_log"):
+        return False
+
+    ctype = str(chart_spec.get("type") or chart_spec.get("chart_type") or "column").strip().lower()
+    if ctype in {"scatter", "function_plot"}:
+        return False
+
+    raw_cats = chart_spec.get("categories") or chart_spec.get("labels") or chart_spec.get("x")
+    series_list = chart_spec.get("series")
+    if not isinstance(series_list, list) or not series_list:
+        if isinstance(chart_spec.get("y"), list) and chart_spec["y"]:
+            series_list = [{"label": str(chart_spec.get("y_label") or chart_spec.get("title") or "Series 1"), "values": chart_spec["y"]}]
+        elif isinstance(chart_spec.get("values"), list) and chart_spec["values"]:
+            series_list = [{"label": str(chart_spec.get("title") or "Series 1"), "values": chart_spec["values"]}]
+        else:
+            return False
+
+    # Only use native categorical chart when x/categories are discrete labels (or small <=14 point comparison)
+    first_vals = series_list[0].get("y") if isinstance(series_list[0], dict) and series_list[0].get("y") is not None else (
+        series_list[0].get("values") if isinstance(series_list[0], dict) else None
+    )
+    if not isinstance(first_vals, list) or not first_vals or len(first_vals) > 16:
+        return False
+    if isinstance(raw_cats, list) and raw_cats and all(isinstance(v, (int, float)) for v in raw_cats) and ctype == "line" and len(raw_cats) > 10:
+        return False
+
+    try:
+        from pptx.chart.data import CategoryChartData  # type: ignore
+        from pptx.dml.color import RGBColor  # type: ignore
+        from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION  # type: ignore
+        from pptx.util import Inches, Pt  # type: ignore
+
+        cats = [str(c) for c in (raw_cats if isinstance(raw_cats, list) and len(raw_cats) == len(first_vals) else [f"#{i + 1}" for i in range(len(first_vals))])]
+        cd = CategoryChartData()
+        cd.categories = cats
+        added_s = 0
+        for s_idx, s_obj in enumerate(series_list[:4]):
+            if not isinstance(s_obj, dict):
+                continue
+            ys = s_obj.get("y") if s_obj.get("y") is not None else s_obj.get("values")
+            if not isinstance(ys, list) or len(ys) != len(cats):
+                continue
+            cd.add_series(str(s_obj.get("label") or s_obj.get("name") or f"Series {s_idx + 1}"), [float(v) for v in ys])
+            added_s += 1
+        if added_s == 0:
+            return False
+
+        xl_map = {
+            "bar": XL_CHART_TYPE.COLUMN_CLUSTERED,
+            "column": XL_CHART_TYPE.COLUMN_CLUSTERED,
+            "horizontal_bar": XL_CHART_TYPE.BAR_CLUSTERED,
+            "hbar": XL_CHART_TYPE.BAR_CLUSTERED,
+            "line": XL_CHART_TYPE.LINE_MARKERS,
+            "pie": XL_CHART_TYPE.DOUGHNUT,
+            "doughnut": XL_CHART_TYPE.DOUGHNUT,
+            "donut": XL_CHART_TYPE.DOUGHNUT,
+        }
+        xl_type = xl_map.get(ctype, XL_CHART_TYPE.COLUMN_CLUSTERED)
+        gframe = slide.shapes.add_chart(xl_type, Inches(box_left), Inches(box_top), Inches(box_w), Inches(box_h), cd)
+        chart = gframe.chart
+        chart.font.name = font_body
+        chart.font.size = Pt(11)
+        chart.font.color.rgb = RGBColor(*pal["fg"])
+
+        ctitle = str(chart_spec.get("title") or "").strip()
+        if ctitle:
+            chart.has_title = True
+            chart.chart_title.text_frame.text = ctitle
+            for p_ct in chart.chart_title.text_frame.paragraphs:
+                p_ct.font.name = font_body
+                p_ct.font.size = Pt(13)
+                p_ct.font.bold = True
+                p_ct.font.color.rgb = RGBColor(*pal["fg"])
+
+        series_palette = [
+            pal["accent"],
+            pal.get("accent2", (5, 150, 105)),
+            (14, 116, 144),
+            (217, 119, 6),
+        ]
+        for p_plot in chart.plots:
+            p_plot.has_data_labels = len(cats) <= 8 and added_s <= 2
+            if p_plot.has_data_labels:
+                p_plot.data_labels.font.size = Pt(9.5)
+                p_plot.data_labels.font.bold = True
+                p_plot.data_labels.font.color.rgb = RGBColor(*pal["fg"])
+            for s_i, ser in enumerate(p_plot.series):
+                col = RGBColor(*series_palette[s_i % len(series_palette)])
+                ser.format.fill.solid()
+                ser.format.fill.fore_color.rgb = col
+                ser.format.line.color.rgb = col
+
+        chart.has_legend = added_s >= 2 or xl_type == XL_CHART_TYPE.DOUGHNUT
+        if chart.has_legend:
+            chart.legend.position = XL_LEGEND_POSITION.BOTTOM
+            chart.legend.include_in_layout = False
+            chart.legend.font.size = Pt(10)
+            chart.legend.font.color.rgb = RGBColor(*pal["sub"])
+        return True
+    except Exception:
+        return False
+
+
 def _build_pptx(
     out_path: Path,
     title: str,
@@ -481,6 +628,7 @@ def _build_pptx(
     theme: str,
     references: Optional[List[Any]] = None,
     verify_citations_online: bool = True,
+    raw_args: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     from pptx import Presentation  # type: ignore
     from pptx.dml.color import RGBColor  # type: ignore
@@ -489,9 +637,25 @@ def _build_pptx(
     from pptx.util import Inches, Pt  # type: ignore
 
     from citation_verifier import resolve_verified_bibliography
-    from visual_layout_auditor import audit_and_normalize_slides, audit_embedded_figures, resolve_theme
+    from visual_layout_auditor import audit_and_normalize_slides, audit_embedded_figures, resolve_design_system
 
-    t_key, pal = resolve_theme(theme)
+    raw_args = raw_args or {}
+    t_key, pal, dmeta = resolve_design_system(
+        theme,
+        title=title,
+        subtitle=subtitle,
+        kicker=str(raw_args.get("kicker") or ""),
+        brand_colors=raw_args.get("brand_colors") if isinstance(raw_args.get("brand_colors"), dict) else None,
+        font_heading=str(raw_args.get("font_heading") or ""),
+        font_body=str(raw_args.get("font_body") or ""),
+    )
+    font_h = str(dmeta.get("font_heading") or "Georgia")
+    font_b = str(dmeta.get("font_body") or "Calibri")
+    chrome_style = str(dmeta.get("chrome_style") or "editorial_spine")
+    hero_style = str(dmeta.get("hero_style") or "asymmetric_dark_split")
+    card_shape_kind = MSO_SHAPE.RECTANGLE if dmeta.get("sharp_cards") else MSO_SHAPE.ROUNDED_RECTANGLE
+    deck_kicker = str(dmeta.get("kicker") or "EXECUTIVE BRIEFING")
+
     working_slides = [dict(s) for s in slides]
 
     # Deduplicate cover slide when the caller also included `{"layout": "title", ...}` as `slides[0]`
@@ -586,10 +750,12 @@ def _build_pptx(
 
     norm_slides, layout_audit = audit_and_normalize_slides(working_slides, theme_name=t_key)
 
-    prs = Presentation()
+    tpl_raw = str(raw_args.get("template_path") or "").strip()
+    tpl_p = Path(os.path.expanduser(tpl_raw[7:] if tpl_raw.startswith("file://") else tpl_raw)) if tpl_raw else None
+    prs = Presentation(str(tpl_p)) if (tpl_p and tpl_p.is_file() and tpl_p.suffix.lower() == ".pptx") else Presentation()
     prs.slide_width = Inches(13.333)
     prs.slide_height = Inches(7.5)
-    blank_layout = prs.slide_layouts[6]
+    blank_layout = prs.slide_layouts[min(6, len(prs.slide_layouts) - 1)]
 
     bg_rgb = RGBColor(*pal["bg"])
     card_rgb = RGBColor(*pal["card"])
@@ -597,20 +763,72 @@ def _build_pptx(
     fg_rgb = RGBColor(*pal["fg"])
     sub_rgb = RGBColor(*pal["sub"])
     accent_rgb = RGBColor(*pal["accent"])
+    accent2_rgb = RGBColor(*pal.get("accent2", pal["accent"]))
     badge_bg_rgb = RGBColor(*pal["badge_bg"])
     badge_fg_rgb = RGBColor(*pal["badge_fg"])
+
+    hero_bg_rgb = RGBColor(*pal.get("hero_bg", pal["bg"]))
+    hero_card_rgb = RGBColor(*pal.get("hero_card", pal["card"]))
+    hero_fg_rgb = RGBColor(*pal.get("hero_fg", pal["fg"]))
+    hero_sub_rgb = RGBColor(*pal.get("hero_sub", pal["sub"]))
+    hero_accent_rgb = RGBColor(*pal.get("hero_accent", pal["accent"]))
 
     total_slides = 1 + len(norm_slides)
     eq_cache_dir = Path(tempfile.gettempdir()) / "emmy_doc_cache" / "eq_cache" / out_path.stem
 
-    def _paint_chrome(slide: Any, slide_num: int, citation_note: str = "") -> None:
+    def _paint_chrome(slide: Any, slide_num: int, citation_note: str = "", *, is_hero_slide: bool = False) -> None:
         fill = slide.background.fill
         fill.solid()
-        fill.fore_color.rgb = bg_rgb
-        bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0), Inches(0), Inches(13.333), Inches(0.09))
-        bar.fill.solid()
-        bar.fill.fore_color.rgb = accent_rgb
-        bar.line.fill.background()
+        fill.fore_color.rgb = hero_bg_rgb if is_hero_slide else bg_rgb
+
+        if is_hero_slide:
+            bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0), Inches(0), Inches(13.333), Inches(0.08))
+            bar.fill.solid()
+            bar.fill.fore_color.rgb = hero_accent_rgb
+            bar.line.fill.background()
+            return
+
+        if chrome_style == "boardroom_banner":
+            hdr_band = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0), Inches(0), Inches(13.333), Inches(1.22))
+            hdr_band.fill.solid()
+            hdr_band.fill.fore_color.rgb = accent_rgb
+            hdr_band.line.fill.background()
+            rule_b = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0), Inches(1.22), Inches(13.333), Inches(0.045))
+            rule_b.fill.solid()
+            rule_b.fill.fore_color.rgb = accent2_rgb
+            rule_b.line.fill.background()
+        elif chrome_style == "editorial_spine":
+            spine = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0), Inches(0), Inches(0.11), Inches(7.5))
+            spine.fill.solid()
+            spine.fill.fore_color.rgb = accent_rgb
+            spine.line.fill.background()
+            hrule = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0.75), Inches(1.34), Inches(11.83), Inches(0.02))
+            hrule.fill.solid()
+            hrule.fill.fore_color.rgb = stroke_rgb
+            hrule.line.fill.background()
+        elif chrome_style == "academic_ivory":
+            r1 = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0.75), Inches(1.30), Inches(11.83), Inches(0.03))
+            r1.fill.solid()
+            r1.fill.fore_color.rgb = accent_rgb
+            r1.line.fill.background()
+            r2 = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0.75), Inches(1.36), Inches(11.83), Inches(0.012))
+            r2.fill.solid()
+            r2.fill.fore_color.rgb = accent2_rgb
+            r2.line.fill.background()
+        elif chrome_style == "swiss_hairline":
+            top_line = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0.75), Inches(0.24), Inches(11.83), Inches(0.025))
+            top_line.fill.solid()
+            top_line.fill.fore_color.rgb = fg_rgb
+            top_line.line.fill.background()
+            dot_acc = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0.75), Inches(0.24), Inches(1.35), Inches(0.025))
+            dot_acc.fill.solid()
+            dot_acc.fill.fore_color.rgb = accent_rgb
+            dot_acc.line.fill.background()
+        else:
+            bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0), Inches(0), Inches(13.333), Inches(0.09))
+            bar.fill.solid()
+            bar.fill.fore_color.rgb = accent_rgb
+            bar.line.fill.background()
 
         if slide_num > 1:
             sep = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0.75), Inches(6.95), Inches(11.83), Inches(0.015))
@@ -621,9 +839,13 @@ def _build_pptx(
             ft = slide.shapes.add_textbox(Inches(0.75), Inches(7.02), Inches(11.83), Inches(0.35))
             tff = ft.text_frame
             pf = tff.paragraphs[0]
-            left_txt = citation_note.strip() if citation_note else (title[:68] if title else "Emmy Scientific Presentation")
+            brand_lbl = str(raw_args.get("brand_name") or "").strip()
+            left_txt = citation_note.strip() if citation_note else (
+                f"{brand_lbl}  ·  {title[:54]}" if brand_lbl else (title[:68] if title else deck_kicker.title())
+            )
             pf.text = f"{left_txt}    ·    {slide_num} / {total_slides}"
-            pf.font.size = Pt(10)
+            pf.font.name = font_b
+            pf.font.size = Pt(9.5)
             pf.font.color.rgb = sub_rgb
             pf.alignment = PP_ALIGN.RIGHT
 
@@ -632,53 +854,105 @@ def _build_pptx(
         *,
         h_title: str,
         h_sub: str,
-        kicker_txt: str = "EMMY SCIENTIFIC BRIEFING",
+        kicker_txt: str = "",
         badge_txt: str = "",
     ) -> None:
-        hero_card = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.75), Inches(1.45), Inches(11.83), Inches(4.65))
-        hero_card.fill.solid()
-        hero_card.fill.fore_color.rgb = card_rgb
-        hero_card.line.color.rgb = stroke_rgb
+        eff_kicker = (kicker_txt or deck_kicker).upper()
+        if hero_style in {"asymmetric_dark_split", "swiss_minimal_split", "full_navy_executive"}:
+            # Left architectural accent block + dramatic editorial typography (zero cookie-cutter rounded box)
+            accent_panel = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0), Inches(0), Inches(0.42), Inches(7.5))
+            accent_panel.fill.solid()
+            accent_panel.fill.fore_color.rgb = hero_accent_rgb
+            accent_panel.line.fill.background()
 
-        side_pill = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(1.10), Inches(1.95), Inches(0.12), Inches(3.65))
-        side_pill.fill.solid()
-        side_pill.fill.fore_color.rgb = accent_rgb
-        side_pill.line.fill.background()
+            # Geometric accent motif on right margin
+            geo1 = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(10.65), Inches(0.95), Inches(1.95), Inches(0.06))
+            geo1.fill.solid()
+            geo1.fill.fore_color.rgb = hero_accent_rgb
+            geo1.line.fill.background()
+            geo2 = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(11.45), Inches(1.12), Inches(1.15), Inches(0.03))
+            geo2.fill.solid()
+            geo2.fill.fore_color.rgb = hero_sub_rgb
+            geo2.line.fill.background()
 
-        tb0 = slide.shapes.add_textbox(Inches(1.48), Inches(1.90), Inches(10.6), Inches(3.75))
-        tf0 = tb0.text_frame
-        tf0.word_wrap = True
+            tb0 = slide.shapes.add_textbox(Inches(1.15), Inches(1.65), Inches(10.85), Inches(4.40))
+            tf0 = tb0.text_frame
+            tf0.word_wrap = True
 
-        pk = tf0.paragraphs[0]
-        pk.text = kicker_txt.upper()
-        pk.font.name = "Calibri"
-        pk.font.size = Pt(11.5)
-        pk.font.bold = True
-        pk.font.color.rgb = accent_rgb
-        pk.space_after = Pt(10)
+            pk = tf0.paragraphs[0]
+            pk.text = eff_kicker
+            pk.font.name = font_b
+            pk.font.size = Pt(11.5)
+            pk.font.bold = True
+            pk.font.color.rgb = hero_accent_rgb
+            pk.space_after = Pt(14)
 
-        p0 = tf0.add_paragraph()
-        p0.text = h_title or "Scientific Presentation"
-        p0.font.name = "Georgia"
-        p0.font.size = Pt(38 if len(h_title or "") <= 58 else 32)
-        p0.font.bold = True
-        p0.font.color.rgb = fg_rgb
-        if h_sub:
-            ps = tf0.add_paragraph()
-            ps.text = h_sub
-            ps.space_before = Pt(16)
-            ps.font.name = "Calibri"
-            ps.font.size = Pt(18.5)
-            ps.font.color.rgb = sub_rgb
+            p0 = tf0.add_paragraph()
+            p0.text = h_title or "Presentation"
+            p0.font.name = font_h
+            p0.font.size = Pt(40 if len(h_title or "") <= 54 else 33)
+            p0.font.bold = True
+            p0.font.color.rgb = hero_fg_rgb
+
+            div_bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(1.18), Inches(4.65 if len(h_title or "") > 44 else 4.25), Inches(2.20), Inches(0.055))
+            div_bar.fill.solid()
+            div_bar.fill.fore_color.rgb = hero_accent_rgb
+            div_bar.line.fill.background()
+
+            if h_sub:
+                tb_sub = slide.shapes.add_textbox(Inches(1.15), Inches(4.88 if len(h_title or "") > 44 else 4.50), Inches(10.50), Inches(1.60))
+                tf_sub = tb_sub.text_frame
+                tf_sub.word_wrap = True
+                ps = tf_sub.paragraphs[0]
+                ps.text = h_sub
+                ps.font.name = font_b
+                ps.font.size = Pt(18)
+                ps.font.color.rgb = hero_sub_rgb
+        else:
+            hero_card = slide.shapes.add_shape(card_shape_kind, Inches(0.75), Inches(1.45), Inches(11.83), Inches(4.65))
+            hero_card.fill.solid()
+            hero_card.fill.fore_color.rgb = hero_card_rgb
+            hero_card.line.color.rgb = stroke_rgb
+
+            side_pill = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(1.10), Inches(1.95), Inches(0.12), Inches(3.65))
+            side_pill.fill.solid()
+            side_pill.fill.fore_color.rgb = hero_accent_rgb
+            side_pill.line.fill.background()
+
+            tb0 = slide.shapes.add_textbox(Inches(1.48), Inches(1.90), Inches(10.6), Inches(3.75))
+            tf0 = tb0.text_frame
+            tf0.word_wrap = True
+
+            pk = tf0.paragraphs[0]
+            pk.text = eff_kicker
+            pk.font.name = font_b
+            pk.font.size = Pt(11.5)
+            pk.font.bold = True
+            pk.font.color.rgb = hero_accent_rgb
+            pk.space_after = Pt(10)
+
+            p0 = tf0.add_paragraph()
+            p0.text = h_title or "Presentation"
+            p0.font.name = font_h
+            p0.font.size = Pt(38 if len(h_title or "") <= 58 else 32)
+            p0.font.bold = True
+            p0.font.color.rgb = hero_fg_rgb
+            if h_sub:
+                ps = tf0.add_paragraph()
+                ps.text = h_sub
+                ps.space_before = Pt(16)
+                ps.font.name = font_b
+                ps.font.size = Pt(18.5)
+                ps.font.color.rgb = hero_sub_rgb
 
         if badge_txt:
-            b_sh = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(9.95), Inches(1.72), Inches(2.35), Inches(0.42))
+            b_sh = slide.shapes.add_shape(card_shape_kind, Inches(9.85), Inches(6.48), Inches(2.65), Inches(0.42))
             b_sh.fill.solid()
             b_sh.fill.fore_color.rgb = badge_bg_rgb
-            b_sh.line.color.rgb = accent_rgb
+            b_sh.line.color.rgb = hero_accent_rgb
             bp0 = b_sh.text_frame.paragraphs[0]
             bp0.text = f"✓ {badge_txt}"
-            bp0.font.name = "Calibri"
+            bp0.font.name = font_b
             bp0.font.size = Pt(10.5)
             bp0.font.bold = True
             bp0.font.color.rgb = badge_fg_rgb
@@ -690,15 +964,17 @@ def _build_pptx(
         row_h = min(0.50, max_h_in / max(n_r, 1))
         t_shape = slide.shapes.add_table(n_r, n_c, Inches(left_in), Inches(top_in), Inches(width_in), Inches(row_h * n_r))
         table = t_shape.table
-        hdr_bg = RGBColor(
+        is_light_canvas = (0.299 * pal["bg"][0] + 0.587 * pal["bg"][1] + 0.114 * pal["bg"][2]) >= 128.0
+        hdr_bg = accent_rgb if is_light_canvas else RGBColor(
             max(0, min(255, int(pal["accent"][0] * 0.28 + pal["card"][0] * 0.72))),
             max(0, min(255, int(pal["accent"][1] * 0.28 + pal["card"][1] * 0.72))),
             max(0, min(255, int(pal["accent"][2] * 0.28 + pal["card"][2] * 0.72))),
         )
+        hdr_fg = RGBColor(255, 255, 255) if is_light_canvas else accent_rgb
         alt_bg = RGBColor(
-            max(0, min(255, int(pal["bg"][0] * 0.45 + pal["card"][0] * 0.55))),
-            max(0, min(255, int(pal["bg"][1] * 0.45 + pal["card"][1] * 0.55))),
-            max(0, min(255, int(pal["bg"][2] * 0.45 + pal["card"][2] * 0.55))),
+            max(0, min(255, int(pal["bg"][0] * 0.60 + pal["card"][0] * 0.40))),
+            max(0, min(255, int(pal["bg"][1] * 0.60 + pal["card"][1] * 0.40))),
+            max(0, min(255, int(pal["bg"][2] * 0.60 + pal["card"][2] * 0.40))),
         )
         for r_i in range(n_r):
             row_vals = rows_2d[r_i] if isinstance(rows_2d[r_i], list) else [rows_2d[r_i]]
@@ -706,13 +982,13 @@ def _build_pptx(
                 cell = table.cell(r_i, c_i)
                 cell.fill.solid()
                 cell.fill.fore_color.rgb = hdr_bg if r_i == 0 else (card_rgb if r_i % 2 == 1 else alt_bg)
-                val = str(row_vals[c_i]) if c_i < len(row_vals) else ""
+                val = _clean_slide_text(row_vals[c_i]) if c_i < len(row_vals) else ""
                 cell.text = val
                 for p_cell in cell.text_frame.paragraphs:
-                    p_cell.font.name = "Calibri"
-                    p_cell.font.size = Pt(13.5 if r_i == 0 else 13)
+                    p_cell.font.name = font_b
+                    p_cell.font.size = Pt(13 if r_i == 0 else 12.2)
                     p_cell.font.bold = r_i == 0 or c_i == 0
-                    p_cell.font.color.rgb = accent_rgb if r_i == 0 else fg_rgb
+                    p_cell.font.color.rgb = hdr_fg if r_i == 0 else fg_rgb
 
     def _render_dual_cards(
         slide: Any,
@@ -726,49 +1002,58 @@ def _build_pptx(
     ) -> None:
         for col_i, (c_title, c_list, is_prop) in enumerate(((l_title, l_bullets, False), (r_title, r_bullets, True))):
             cx = 0.75 + col_i * 6.08
-            c_card = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(cx), Inches(top_in), Inches(5.75), Inches(height_in))
+            c_card = slide.shapes.add_shape(card_shape_kind, Inches(cx), Inches(top_in), Inches(5.75), Inches(height_in))
             c_card.fill.solid()
             c_card.fill.fore_color.rgb = card_rgb
             c_card.line.color.rgb = accent_rgb if is_prop else stroke_rgb
 
-            top_bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(cx + 0.22), Inches(top_in), Inches(5.31), Inches(0.055))
-            top_bar.fill.solid()
-            top_bar.fill.fore_color.rgb = accent_rgb if is_prop else stroke_rgb
-            top_bar.line.fill.background()
+            if chrome_style in {"editorial_spine", "swiss_hairline"}:
+                left_bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(cx), Inches(top_in), Inches(0.07), Inches(height_in))
+                left_bar.fill.solid()
+                left_bar.fill.fore_color.rgb = accent2_rgb if is_prop else accent_rgb
+                left_bar.line.fill.background()
+            else:
+                top_bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(cx + (0.0 if dmeta.get("sharp_cards") else 0.22)), Inches(top_in), Inches(5.75 if dmeta.get("sharp_cards") else 5.31), Inches(0.055))
+                top_bar.fill.solid()
+                top_bar.fill.fore_color.rgb = accent2_rgb if is_prop else accent_rgb
+                top_bar.line.fill.background()
 
             ctb = slide.shapes.add_textbox(Inches(cx + 0.28), Inches(top_in + 0.16), Inches(5.20), Inches(height_in - 0.26))
             ctf = ctb.text_frame
             ctf.word_wrap = True
             ph_c = ctf.paragraphs[0]
             ph_c.text = _clean_slide_text(c_title, strip_side_prefix=True)
-            ph_c.font.name = "Georgia"
-            ph_c.font.size = Pt(18.5 if height_in >= 4.2 else 15.5)
+            ph_c.font.name = font_h
+            ph_c.font.size = Pt(18.0 if height_in >= 4.2 else 15.0)
             ph_c.font.bold = True
-            ph_c.font.color.rgb = accent_rgb if is_prop else fg_rgb
+            ph_c.font.color.rgb = (accent2_rgb if is_prop else accent_rgb)
             ph_c.space_after = Pt(10 if height_in >= 4.2 else 5)
             max_b = 6 if height_in >= 4.2 else 4
+            tot_c_chars = sum(len(x) for x in c_list[:max_b])
+            b_pt = 14.0 if (height_in >= 4.2 and tot_c_chars <= 480) else (12.5 if height_in >= 4.2 else 11.8)
             for b_txt in c_list[:max_b]:
                 pb = ctf.add_paragraph()
                 pb.text = f"▸  {_clean_slide_text(b_txt)}"
-                pb.space_after = Pt(8 if height_in >= 4.2 else 4)
-                pb.font.name = "Calibri"
-                pb.font.size = Pt(14.5 if height_in >= 4.2 else 12.5)
+                pb.space_after = Pt(7 if height_in >= 4.2 else 4)
+                pb.font.name = font_b
+                pb.font.size = Pt(b_pt)
                 pb.font.color.rgb = fg_rgb
 
-    # 1. Hero Title Slide
+    # 1. Hero Title Slide (Sandwich Dark/Light Architecture)
     s0 = prs.slides.add_slide(blank_layout)
-    _paint_chrome(s0, 1)
+    _paint_chrome(s0, 1, is_hero_slide=True)
     _render_hero_banner(
         s0,
-        h_title=title or "Scientific Presentation",
+        h_title=title or "Presentation",
         h_sub=subtitle,
-        kicker_txt="EMMY SCIENTIFIC PRESENTATION",
+        kicker_txt=deck_kicker,
         badge_txt=cover_badge,
     )
     if cover_notes:
         s0.notes_slide.notes_text_frame.text = cover_notes
 
     embedded_images = 0
+    native_charts_added = 0
     audited_paths: List[Path] = []
     layouts_used: List[str] = ["title"]
 
@@ -776,7 +1061,6 @@ def _build_pptx(
     for idx, sc in enumerate(norm_slides, start=1):
         sl = prs.slides.add_slide(blank_layout)
         cit_footer = str(sc.get("citation") or sc.get("footer") or "").strip()
-        _paint_chrome(sl, idx + 1, citation_note=cit_footer)
 
         l_title_raw = _clean_slide_text(sc.get("left_title") or "", strip_side_prefix=True)
         r_title_raw = _clean_slide_text(sc.get("right_title") or "", strip_side_prefix=True)
@@ -805,6 +1089,8 @@ def _build_pptx(
         left_b = [_clean_slide_text(b) for b in (sc.get("left_bullets") or []) if _clean_slide_text(b)]
         right_b = [_clean_slide_text(b) for b in (sc.get("right_bullets") or []) if _clean_slide_text(b)]
         steps_list = [_clean_slide_text(s) for s in (sc.get("steps") or sc.get("pipeline") or []) if _clean_slide_text(s)]
+        layers_list = [_clean_slide_text(s) for s in (sc.get("layers") or sc.get("stack") or []) if _clean_slide_text(s)]
+        milestones_list = [_clean_slide_text(s) for s in (sc.get("milestones") or sc.get("roadmap") or sc.get("timeline") or []) if _clean_slide_text(s)]
 
         for lst_ref in (bullets, left_b, right_b):
             for i_b, b_val in enumerate(lst_ref):
@@ -812,11 +1098,20 @@ def _build_pptx(
                     lst_ref[i_b] = b_val[:-3].rstrip(" ,;:") + "."
 
         chart_obj = sc.get("chart") or sc.get("function_plot") or (sc.get("plot") if isinstance(sc.get("plot"), dict) else None)
-        chart_img = _render_inline_chart_png(chart_obj, eq_cache_dir, idx, t_key) if chart_obj else None
-
         img_p = _resolve_existing_image(sc.get("image_path") or sc.get("figure_path") or (sc.get("image") if isinstance(sc.get("image"), str) else None))
+        can_use_native_chart = bool(
+            chart_obj
+            and img_p is None
+            and isinstance(chart_obj, dict)
+            and not chart_obj.get("functions")
+            and not chart_obj.get("expr")
+            and not chart_obj.get("y_log")
+            and str(chart_obj.get("type") or chart_obj.get("chart_type") or "column").lower() not in {"scatter", "function_plot"}
+        )
+        chart_img = None if can_use_native_chart else (_render_inline_chart_png(chart_obj, eq_cache_dir, idx, t_key) if chart_obj else None)
         if img_p is None and chart_img is not None:
             img_p = chart_img
+
         multi_imgs = [
             p
             for p in (_resolve_existing_image(r) for r in (sc.get("images") or sc.get("figures") or []))
@@ -838,38 +1133,50 @@ def _build_pptx(
             not steps_list
             and not eq_list_raw
             and not img_p
+            and not can_use_native_chart
             and not tbl_data
             and not metrics
-            and 3 <= len(left_b) <= 5
-            and sum(1 for b in left_b if re.match(r"^(?:step\s*)?\d+[\.\):]\s*", b, re.IGNORECASE)) >= 3
+            and 3 <= len(left_b) <= 6
+            and sum(1 for b in left_b if re.match(r"^(?:step\s*|stage\s*|phase\s*)?\d+[\.\):]\s*", b, re.IGNORECASE)) >= 3
         ):
-            steps_list = [re.sub(r"^(?:step\s*)?\d+[\.\):]\s*", "", b, flags=re.IGNORECASE).strip() for b in left_b]
+            steps_list = [re.sub(r"^(?:step\s*|stage\s*|phase\s*)?\d+[\.\):]\s*", "", b, flags=re.IGNORECASE).strip() for b in left_b]
             if right_b and not takeaway_txt:
                 takeaway_txt = "  ·  ".join(right_b[:3])
 
         prev_two_comparison = len(layouts_used) >= 2 and layouts_used[-1] == "comparison" and layouts_used[-2] == "comparison"
-        if prev_two_comparison and not eq_list_raw and not img_p and not tbl_data and not metrics and not steps_list:
+        if prev_two_comparison and not eq_list_raw and not img_p and not can_use_native_chart and not tbl_data and not metrics and not steps_list:
             combined_b = left_b + right_b if (left_b or right_b) else bullets
-            if len(combined_b) == 4:
+            if 3 <= len(combined_b) <= 6:
                 bullets = combined_b
                 left_b = []
                 right_b = []
 
         requested_layout = str(sc.get("layout") or "").strip().lower()
-        has_any_body = bool(bullets or left_b or right_b or metrics or tbl_data or eq_list_raw or img_p or multi_imgs or steps_list)
+        has_any_body = bool(
+            bullets or left_b or right_b or metrics or tbl_data or eq_list_raw
+            or img_p or can_use_native_chart or multi_imgs or steps_list or layers_list or milestones_list
+        )
         if not has_any_body and requested_layout in {"title", "cover", "hero", "section", "divider", "closing", "qa"}:
             raw_layout = "section_divider"
-        elif metrics:
+        elif layers_list or (requested_layout in {"architecture_stack", "stack", "layers"} and (bullets or steps_list)):
+            raw_layout = "architecture_stack"
+            if not layers_list:
+                layers_list = steps_list or bullets
+        elif milestones_list or (requested_layout in {"timeline", "roadmap", "milestones"} and (bullets or steps_list)):
+            raw_layout = "timeline"
+            if not milestones_list:
+                milestones_list = steps_list or bullets
+        elif metrics and not can_use_native_chart:
             raw_layout = "kpi_metrics"
-        elif steps_list or (requested_layout in {"pipeline", "process", "steps"} and 2 <= len(bullets) <= 5):
+        elif steps_list or (requested_layout in {"pipeline", "process", "steps"} and 2 <= len(bullets) <= 6):
             raw_layout = "pipeline"
             if not steps_list:
                 steps_list = bullets
         elif len(multi_imgs) >= 2:
             raw_layout = "figure_grid"
-        elif eq_list_raw and not img_p:
+        elif eq_list_raw and not img_p and not can_use_native_chart:
             raw_layout = "equation_spotlight"
-        elif img_p is not None:
+        elif img_p is not None or can_use_native_chart:
             raw_layout = "split_figure"
         elif tbl_data and not (left_b or right_b):
             raw_layout = "table"
@@ -888,36 +1195,41 @@ def _build_pptx(
         layouts_used.append(raw_layout)
 
         if raw_layout == "section_divider":
-            kicker_lbl = "SUMMARY & DISCUSSION" if idx == len(norm_slides) else f"PART {idx}"
+            _paint_chrome(sl, idx + 1, citation_note=cit_footer, is_hero_slide=True)
+            kicker_lbl = "SUMMARY & NEXT STEPS" if idx == len(norm_slides) else f"SECTION 0{idx}"
             _render_hero_banner(sl, h_title=stitle, h_sub=ssub or takeaway_txt or notes_txt, kicker_txt=kicker_lbl, badge_txt=badge)
             if notes_txt:
                 sl.notes_slide.notes_text_frame.text = notes_txt
             continue
 
-        th = sl.shapes.add_textbox(Inches(0.75), Inches(0.34), Inches(9.5 if badge else 11.8), Inches(1.06))
+        _paint_chrome(sl, idx + 1, citation_note=cit_footer, is_hero_slide=False)
+
+        title_color_here = RGBColor(255, 255, 255) if chrome_style == "boardroom_banner" else fg_rgb
+        sub_color_here = RGBColor(186, 230, 253) if chrome_style == "boardroom_banner" else accent_rgb
+        th = sl.shapes.add_textbox(Inches(0.75), Inches(0.28 if chrome_style == "boardroom_banner" else 0.34), Inches(9.5 if badge else 11.8), Inches(0.98))
         tfh = th.text_frame
         tfh.word_wrap = True
         ph = tfh.paragraphs[0]
         ph.text = stitle
-        ph.font.name = "Georgia"
-        ph.font.size = Pt(26 if len(stitle) <= 56 else 22)
+        ph.font.name = font_h
+        ph.font.size = Pt(25 if len(stitle) <= 56 else 21)
         ph.font.bold = True
-        ph.font.color.rgb = fg_rgb
+        ph.font.color.rgb = title_color_here
         if ssub:
             psh = tfh.add_paragraph()
             psh.text = ssub
-            psh.font.name = "Calibri"
-            psh.font.size = Pt(13.5)
-            psh.font.color.rgb = accent_rgb
+            psh.font.name = font_b
+            psh.font.size = Pt(12.5)
+            psh.font.color.rgb = sub_color_here
 
         if badge:
-            b_shape = sl.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(10.35), Inches(0.44), Inches(2.25), Inches(0.42))
+            b_shape = sl.shapes.add_shape(card_shape_kind, Inches(10.35), Inches(0.40), Inches(2.25), Inches(0.42))
             b_shape.fill.solid()
             b_shape.fill.fore_color.rgb = badge_bg_rgb
-            b_shape.line.color.rgb = accent_rgb
+            b_shape.line.color.rgb = accent2_rgb
             bp = b_shape.text_frame.paragraphs[0]
             bp.text = f"✓ {badge}"
-            bp.font.name = "Calibri"
+            bp.font.name = font_b
             bp.font.size = Pt(10.5)
             bp.font.bold = True
             bp.font.color.rgb = badge_fg_rgb
@@ -939,50 +1251,50 @@ def _build_pptx(
             card_y = 1.56 if has_lower else 2.05
             for m_i, m_item in enumerate(metrics[:n_m]):
                 cx = 0.75 + m_i * (card_w + gap)
-                c_box = sl.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(cx), Inches(card_y), Inches(card_w), Inches(card_h))
+                c_box = sl.shapes.add_shape(card_shape_kind, Inches(cx), Inches(card_y), Inches(card_w), Inches(card_h))
                 c_box.fill.solid()
                 c_box.fill.fore_color.rgb = card_rgb
                 c_box.line.color.rgb = accent_rgb if m_i == 0 else stroke_rgb
 
-                top_strip = sl.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(cx + 0.18), Inches(card_y), Inches(card_w - 0.36), Inches(0.06))
+                top_strip = sl.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(cx), Inches(card_y), Inches(card_w), Inches(0.06))
                 top_strip.fill.solid()
-                top_strip.fill.fore_color.rgb = accent_rgb
+                top_strip.fill.fore_color.rgb = accent_rgb if m_i % 2 == 0 else accent2_rgb
                 top_strip.line.fill.background()
 
                 mtb = sl.shapes.add_textbox(Inches(cx + 0.14), Inches(card_y + 0.24), Inches(card_w - 0.28), Inches(card_h - 0.36))
                 ctf = mtb.text_frame
                 ctf.word_wrap = True
-                val_str = str(m_item.get("value") or "—")
+                val_str = _clean_slide_text(m_item.get("value") or "—")
                 p_val = ctf.paragraphs[0]
                 p_val.text = val_str
-                p_val.font.name = "Georgia"
-                p_val.font.size = Pt(31 if len(val_str) <= 9 else 23)
+                p_val.font.name = font_h
+                p_val.font.size = Pt(31 if len(val_str) <= 9 else (23 if len(val_str) <= 15 else 18.5))
                 p_val.font.bold = True
-                p_val.font.color.rgb = accent_rgb
+                p_val.font.color.rgb = accent_rgb if m_i % 2 == 0 else accent2_rgb
                 p_val.alignment = PP_ALIGN.CENTER
 
                 p_lbl = ctf.add_paragraph()
-                p_lbl.text = str(m_item.get("label") or "")
+                p_lbl.text = _clean_slide_text(m_item.get("label") or "")
                 p_lbl.space_before = Pt(8)
-                p_lbl.font.name = "Calibri"
-                p_lbl.font.size = Pt(13.5)
+                p_lbl.font.name = font_b
+                p_lbl.font.size = Pt(13)
                 p_lbl.font.bold = True
                 p_lbl.font.color.rgb = fg_rgb
                 p_lbl.alignment = PP_ALIGN.CENTER
 
                 if m_item.get("delta"):
                     p_d = ctf.add_paragraph()
-                    p_d.text = str(m_item["delta"])
+                    p_d.text = _clean_slide_text(m_item["delta"])
                     p_d.space_before = Pt(4)
-                    p_d.font.name = "Calibri"
-                    p_d.font.size = Pt(11.5)
+                    p_d.font.name = font_b
+                    p_d.font.size = Pt(11)
                     p_d.font.color.rgb = sub_rgb
                     p_d.alignment = PP_ALIGN.CENTER
 
             if tbl_data:
                 _render_styled_table(sl, tbl_data, 0.75, 4.08, 11.83, 2.68)
             elif lower_bullets:
-                l_card = sl.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.75), Inches(4.08), Inches(11.83), Inches(2.68))
+                l_card = sl.shapes.add_shape(card_shape_kind, Inches(0.75), Inches(4.08), Inches(11.83), Inches(2.68))
                 l_card.fill.solid()
                 l_card.fill.fore_color.rgb = card_rgb
                 l_card.line.color.rgb = stroke_rgb
@@ -993,40 +1305,43 @@ def _build_pptx(
                     pb = tfb.paragraphs[0] if b_i == 0 else tfb.add_paragraph()
                     pb.text = f"▸  {b_txt}"
                     pb.space_after = Pt(8)
-                    pb.font.name = "Calibri"
-                    pb.font.size = Pt(14.5)
+                    pb.font.name = font_b
+                    pb.font.size = Pt(14)
                     pb.font.color.rgb = fg_rgb
 
         elif raw_layout == "equation_spotlight" and eq_list_raw:
+            from scientific_figure_studio import latex_to_human_unicode_math
+
             has_dual_below = bool(left_b or right_b)
             has_tbl_below = bool(tbl_data)
-            eq_box_h = 1.68 if (has_dual_below or has_tbl_below or len(eq_list_raw) == 1) else 2.20
-            card = sl.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.75), Inches(1.52), Inches(11.83), Inches(eq_box_h))
+            eq_box_h = 1.72 if (has_dual_below or has_tbl_below or len(eq_list_raw) == 1) else 2.25
+            card = sl.shapes.add_shape(card_shape_kind, Inches(0.75), Inches(1.52), Inches(11.83), Inches(eq_box_h))
             card.fill.solid()
             card.fill.fore_color.rgb = card_rgb
             card.line.color.rgb = accent_rgb
-            if eq_img is not None and _fit_picture(sl, eq_img, 1.10, 1.64, 11.13, eq_box_h - 0.24):
+            if eq_img is not None and _fit_picture(sl, eq_img, 1.05, 1.60, 11.23, eq_box_h - 0.16):
                 embedded_images += 1
             else:
-                eq_tb = sl.shapes.add_textbox(Inches(1.05), Inches(1.74), Inches(11.23), Inches(eq_box_h - 0.36))
+                # Guaranteed human-readable Unicode math fallback — NEVER raw `\frac` or `\\nabla`
+                eq_tb = sl.shapes.add_textbox(Inches(1.05), Inches(1.70), Inches(11.23), Inches(eq_box_h - 0.30))
                 eq_tf = eq_tb.text_frame
                 eq_tf.word_wrap = True
                 peq = eq_tf.paragraphs[0]
-                peq.text = "   |   ".join(eq_list_raw)
-                peq.font.name = "Georgia"
-                peq.font.size = Pt(22)
+                peq.text = "\n".join(latex_to_human_unicode_math(e) for e in eq_list_raw)
+                peq.font.name = font_h
+                peq.font.size = Pt(18)
                 peq.font.bold = True
                 peq.font.color.rgb = accent_rgb
                 peq.alignment = PP_ALIGN.CENTER
 
-            lower_top = 1.52 + eq_box_h + 0.22
+            lower_top = 1.52 + eq_box_h + 0.20
             lower_h = 6.76 - lower_top
             if has_dual_below:
                 _render_dual_cards(
                     sl,
-                    l_title_raw or "Physical Meaning & Left-Hand Terms",
+                    l_title_raw or "Physical Meaning & Governing Guarantees",
                     left_b or bullets[: max(1, len(bullets) // 2)],
-                    r_title_raw or "Forces, Dissipation & Right-Hand Terms",
+                    r_title_raw or "Verification Mechanism & Outputs",
                     right_b or bullets[max(1, len(bullets) // 2) :],
                     top_in=lower_top,
                     height_in=lower_h,
@@ -1034,7 +1349,7 @@ def _build_pptx(
             elif has_tbl_below and tbl_data:
                 _render_styled_table(sl, tbl_data, 0.75, lower_top, 11.83, lower_h)
             elif bullets:
-                exp_card = sl.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.75), Inches(lower_top), Inches(11.83), Inches(lower_h))
+                exp_card = sl.shapes.add_shape(card_shape_kind, Inches(0.75), Inches(lower_top), Inches(11.83), Inches(lower_h))
                 exp_card.fill.solid()
                 exp_card.fill.fore_color.rgb = card_rgb
                 exp_card.line.color.rgb = stroke_rgb
@@ -1045,79 +1360,270 @@ def _build_pptx(
                     pb = tfb.paragraphs[0] if b_i == 0 else tfb.add_paragraph()
                     pb.text = f"▸  {b_txt}"
                     pb.space_after = Pt(8)
-                    pb.font.name = "Calibri"
-                    pb.font.size = Pt(15)
+                    pb.font.name = font_b
+                    pb.font.size = Pt(14.5)
                     pb.font.color.rgb = fg_rgb
 
-        elif raw_layout == "pipeline" and steps_list:
-            n_st = min(len(steps_list), 5)
-            arrow_gap = 0.34
-            st_w = (11.83 - arrow_gap * (n_st - 1)) / max(1, n_st)
-            card_h_st = 3.85 if takeaway_txt else 4.75
-            for s_i, s_txt in enumerate(steps_list[:n_st]):
-                sx = 0.75 + s_i * (st_w + arrow_gap)
-                scard = sl.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(sx), Inches(1.68), Inches(st_w), Inches(card_h_st))
-                scard.fill.solid()
-                scard.fill.fore_color.rgb = card_rgb
-                scard.line.color.rgb = accent_rgb if s_i == n_st - 1 else stroke_rgb
+        elif raw_layout == "architecture_stack" and layers_list:
+            n_ly = min(len(layers_list), 5)
+            avail_h = 4.10 if takeaway_txt else 5.05
+            gap_ly = 0.16
+            ly_h = (avail_h - gap_ly * (n_ly - 1)) / max(1, n_ly)
+            for l_i, l_txt in enumerate(layers_list[:n_ly]):
+                ly_top = 1.58 + l_i * (ly_h + gap_ly)
+                band = sl.shapes.add_shape(card_shape_kind, Inches(0.75), Inches(ly_top), Inches(11.83), Inches(ly_h))
+                band.fill.solid()
+                band.fill.fore_color.rgb = card_rgb
+                band.line.color.rgb = accent_rgb if l_i == 0 else stroke_rgb
 
-                pill = sl.shapes.add_shape(MSO_SHAPE.OVAL, Inches(sx + 0.20), Inches(1.90), Inches(0.50), Inches(0.50))
-                pill.fill.solid()
-                pill.fill.fore_color.rgb = accent_rgb
-                pill.line.fill.background()
-                pp = pill.text_frame.paragraphs[0]
-                pp.text = str(s_i + 1)
-                pp.font.name = "Georgia"
-                pp.font.size = Pt(13.5)
-                pp.font.bold = True
-                pp.font.color.rgb = bg_rgb
-                pp.alignment = PP_ALIGN.CENTER
+                tag_box = sl.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0.75), Inches(ly_top), Inches(1.55), Inches(ly_h))
+                tag_box.fill.solid()
+                tag_box.fill.fore_color.rgb = accent_rgb if l_i % 2 == 0 else accent2_rgb
+                tag_box.line.fill.background()
+                tp = tag_box.text_frame.paragraphs[0]
+                tp.text = f"LAYER 0{n_ly - l_i}"
+                tp.font.name = font_b
+                tp.font.size = Pt(10.5)
+                tp.font.bold = True
+                tp.font.color.rgb = RGBColor(255, 255, 255)
+                tp.alignment = PP_ALIGN.CENTER
 
-                stb = sl.shapes.add_textbox(Inches(sx + 0.18), Inches(2.55), Inches(st_w - 0.36), Inches(card_h_st - 1.05))
-                stf = stb.text_frame
-                stf.word_wrap = True
-                sp = stf.paragraphs[0]
-                if ":" in s_txt and s_txt.index(":") <= 34:
-                    s_lead, s_rest = s_txt.split(":", 1)
-                    sp.text = s_lead.strip()
-                    sp.font.name = "Georgia"
-                    sp.font.size = Pt(15)
-                    sp.font.bold = True
-                    sp.font.color.rgb = accent_rgb
-                    sp2 = stf.add_paragraph()
-                    sp2.text = s_rest.strip()
-                    sp2.space_before = Pt(6)
-                    sp2.font.name = "Calibri"
-                    sp2.font.size = Pt(13.5)
-                    sp2.font.color.rgb = fg_rgb
+                ltb = sl.shapes.add_textbox(Inches(2.50), Inches(ly_top + 0.08), Inches(9.90), Inches(ly_h - 0.14))
+                ltf = ltb.text_frame
+                ltf.word_wrap = True
+                lp = ltf.paragraphs[0]
+                if ":" in l_txt and l_txt.index(":") <= 48:
+                    l_lead, l_rest = l_txt.split(":", 1)
+                    lp.text = l_lead.strip()
+                    lp.font.name = font_h
+                    lp.font.size = Pt(14.5)
+                    lp.font.bold = True
+                    lp.font.color.rgb = fg_rgb
+                    lp2 = ltf.add_paragraph()
+                    lp2.text = l_rest.strip()
+                    lp2.font.name = font_b
+                    lp2.font.size = Pt(12.2)
+                    lp2.font.color.rgb = sub_rgb
                 else:
-                    sp.text = s_txt
-                    sp.font.name = "Calibri"
-                    sp.font.size = Pt(14)
-                    sp.font.color.rgb = fg_rgb
+                    lp.text = l_txt
+                    lp.font.name = font_b
+                    lp.font.size = Pt(13.5)
+                    lp.font.color.rgb = fg_rgb
+            if takeaway_txt:
+                tk_box = sl.shapes.add_shape(card_shape_kind, Inches(0.75), Inches(5.86), Inches(11.83), Inches(0.88))
+                tk_box.fill.solid()
+                tk_box.fill.fore_color.rgb = card_rgb
+                tk_box.line.color.rgb = accent_rgb
+                tktb = sl.shapes.add_textbox(Inches(1.02), Inches(6.00), Inches(11.30), Inches(0.60))
+                tkp = tktb.text_frame.paragraphs[0]
+                tkp.text = f"Architectural Moat:  {takeaway_txt}"
+                tkp.font.name = font_b
+                tkp.font.size = Pt(13.5)
+                tkp.font.bold = True
+                tkp.font.color.rgb = fg_rgb
 
-                if s_i < n_st - 1:
-                    arr = sl.shapes.add_shape(
-                        MSO_SHAPE.RIGHT_ARROW,
-                        Inches(sx + st_w + 0.05),
-                        Inches(1.68 + card_h_st / 2.0 - 0.14),
-                        Inches(arrow_gap - 0.10),
-                        Inches(0.28),
-                    )
-                    arr.fill.solid()
-                    arr.fill.fore_color.rgb = accent_rgb
-                    arr.line.fill.background()
+        elif raw_layout == "timeline" and milestones_list:
+            n_ms = min(len(milestones_list), 5)
+            rail = sl.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(1.10), Inches(2.12), Inches(11.10), Inches(0.05))
+            rail.fill.solid()
+            rail.fill.fore_color.rgb = accent_rgb
+            rail.line.fill.background()
+            ms_gap = 0.24
+            ms_w = (11.83 - ms_gap * (n_ms - 1)) / max(1, n_ms)
+            ms_h = 3.15 if takeaway_txt else 4.05
+            for m_i, m_txt in enumerate(milestones_list[:n_ms]):
+                mx = 0.75 + m_i * (ms_w + ms_gap)
+                node = sl.shapes.add_shape(MSO_SHAPE.OVAL, Inches(mx + ms_w / 2.0 - 0.24), Inches(1.90), Inches(0.48), Inches(0.48))
+                node.fill.solid()
+                node.fill.fore_color.rgb = accent_rgb if m_i % 2 == 0 else accent2_rgb
+                node.line.fill.background()
+                np_m = node.text_frame.paragraphs[0]
+                np_m.text = f"0{m_i + 1}"
+                np_m.font.name = font_b
+                np_m.font.size = Pt(11.5)
+                np_m.font.bold = True
+                np_m.font.color.rgb = RGBColor(255, 255, 255)
+                np_m.alignment = PP_ALIGN.CENTER
+
+                mcard = sl.shapes.add_shape(card_shape_kind, Inches(mx), Inches(2.54), Inches(ms_w), Inches(ms_h))
+                mcard.fill.solid()
+                mcard.fill.fore_color.rgb = card_rgb
+                mcard.line.color.rgb = accent_rgb if m_i == n_ms - 1 else stroke_rgb
+                mtb = sl.shapes.add_textbox(Inches(mx + 0.16), Inches(2.70), Inches(ms_w - 0.32), Inches(ms_h - 0.30))
+                mtf = mtb.text_frame
+                mtf.word_wrap = True
+                mp = mtf.paragraphs[0]
+                body_fs = 12.5 if len(m_txt) <= 130 else (11.2 if len(m_txt) <= 190 else 10.2)
+                if ":" in m_txt and m_txt.index(":") <= 40:
+                    m_lead, m_rest = m_txt.split(":", 1)
+                    mp.text = m_lead.strip()
+                    mp.font.name = font_h
+                    mp.font.size = Pt(13.5)
+                    mp.font.bold = True
+                    mp.font.color.rgb = accent_rgb if m_i % 2 == 0 else accent2_rgb
+                    mp2 = mtf.add_paragraph()
+                    mp2.text = m_rest.strip()
+                    mp2.space_before = Pt(5)
+                    mp2.font.name = font_b
+                    mp2.font.size = Pt(body_fs)
+                    mp2.font.color.rgb = fg_rgb
+                else:
+                    mp.text = m_txt
+                    mp.font.name = font_b
+                    mp.font.size = Pt(body_fs)
+                    mp.font.color.rgb = fg_rgb
 
             if takeaway_txt:
-                tk_box = sl.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.75), Inches(5.76), Inches(11.83), Inches(0.98))
+                tk_box = sl.shapes.add_shape(card_shape_kind, Inches(0.75), Inches(5.86), Inches(11.83), Inches(0.88))
+                tk_box.fill.solid()
+                tk_box.fill.fore_color.rgb = card_rgb
+                tk_box.line.color.rgb = accent_rgb
+                tktb = sl.shapes.add_textbox(Inches(1.02), Inches(6.00), Inches(11.30), Inches(0.60))
+                tkp = tktb.text_frame.paragraphs[0]
+                tkp.text = f"Milestone Target:  {takeaway_txt}"
+                tkp.font.name = font_b
+                tkp.font.size = Pt(13.5)
+                tkp.font.bold = True
+                tkp.font.color.rgb = fg_rgb
+
+        elif raw_layout == "pipeline" and steps_list:
+            n_st = min(len(steps_list), 6)
+            max_st_chars = max((len(s) for s in steps_list[:n_st]), default=60)
+            use_two_rows = n_st >= 5 and max_st_chars > 125
+            if use_two_rows:
+                top_n = (n_st + 1) // 2
+                rows_spec = [(0, steps_list[:top_n]), (1, steps_list[top_n:n_st])]
+                row_h_st = 1.92 if takeaway_txt else 2.36
+                for r_idx, row_steps in rows_spec:
+                    rn = len(row_steps)
+                    arrow_gap = 0.30
+                    st_w = (11.83 - arrow_gap * max(0, rn - 1)) / max(1, rn)
+                    ry = 1.58 + r_idx * (row_h_st + 0.24)
+                    for c_idx, s_txt in enumerate(row_steps):
+                        g_idx = (0 if r_idx == 0 else top_n) + c_idx
+                        sx = 0.75 + c_idx * (st_w + arrow_gap)
+                        scard = sl.shapes.add_shape(card_shape_kind, Inches(sx), Inches(ry), Inches(st_w), Inches(row_h_st))
+                        scard.fill.solid()
+                        scard.fill.fore_color.rgb = card_rgb
+                        scard.line.color.rgb = accent_rgb if g_idx == n_st - 1 else stroke_rgb
+
+                        pill = sl.shapes.add_shape(MSO_SHAPE.OVAL, Inches(sx + 0.16), Inches(ry + 0.16), Inches(0.38), Inches(0.38))
+                        pill.fill.solid()
+                        pill.fill.fore_color.rgb = accent_rgb
+                        pill.line.fill.background()
+                        pp = pill.text_frame.paragraphs[0]
+                        pp.text = str(g_idx + 1)
+                        pp.font.name = font_b
+                        pp.font.size = Pt(11)
+                        pp.font.bold = True
+                        pp.font.color.rgb = RGBColor(255, 255, 255)
+                        pp.alignment = PP_ALIGN.CENTER
+
+                        stb = sl.shapes.add_textbox(Inches(sx + 0.62), Inches(ry + 0.12), Inches(st_w - 0.76), Inches(row_h_st - 0.22))
+                        stf = stb.text_frame
+                        stf.word_wrap = True
+                        sp = stf.paragraphs[0]
+                        b_fs = 11.5 if len(s_txt) <= 170 else 10.2
+                        if ":" in s_txt and s_txt.index(":") <= 40:
+                            s_lead, s_rest = s_txt.split(":", 1)
+                            sp.text = s_lead.strip()
+                            sp.font.name = font_h
+                            sp.font.size = Pt(12.8)
+                            sp.font.bold = True
+                            sp.font.color.rgb = accent_rgb
+                            sp2 = stf.add_paragraph()
+                            sp2.text = s_rest.strip()
+                            sp2.space_before = Pt(3)
+                            sp2.font.name = font_b
+                            sp2.font.size = Pt(b_fs)
+                            sp2.font.color.rgb = fg_rgb
+                        else:
+                            sp.text = s_txt
+                            sp.font.name = font_b
+                            sp.font.size = Pt(b_fs)
+                            sp.font.color.rgb = fg_rgb
+
+                        if c_idx < rn - 1:
+                            arr = sl.shapes.add_shape(
+                                MSO_SHAPE.RIGHT_ARROW,
+                                Inches(sx + st_w + 0.04),
+                                Inches(ry + row_h_st / 2.0 - 0.11),
+                                Inches(arrow_gap - 0.08),
+                                Inches(0.22),
+                            )
+                            arr.fill.solid()
+                            arr.fill.fore_color.rgb = accent_rgb
+                            arr.line.fill.background()
+            else:
+                arrow_gap = 0.30 if n_st >= 5 else 0.34
+                st_w = (11.83 - arrow_gap * (n_st - 1)) / max(1, n_st)
+                card_h_st = 3.85 if takeaway_txt else 4.75
+                lead_fs = 14.5 if (n_st <= 4 and max_st_chars <= 115) else 12.8
+                body_fs = 13.0 if (n_st <= 4 and max_st_chars <= 115) else (11.2 if max_st_chars <= 175 else 10.0)
+                for s_i, s_txt in enumerate(steps_list[:n_st]):
+                    sx = 0.75 + s_i * (st_w + arrow_gap)
+                    scard = sl.shapes.add_shape(card_shape_kind, Inches(sx), Inches(1.68), Inches(st_w), Inches(card_h_st))
+                    scard.fill.solid()
+                    scard.fill.fore_color.rgb = card_rgb
+                    scard.line.color.rgb = accent_rgb if s_i == n_st - 1 else stroke_rgb
+
+                    pill = sl.shapes.add_shape(MSO_SHAPE.OVAL, Inches(sx + 0.18), Inches(1.84), Inches(0.44), Inches(0.44))
+                    pill.fill.solid()
+                    pill.fill.fore_color.rgb = accent_rgb
+                    pill.line.fill.background()
+                    pp = pill.text_frame.paragraphs[0]
+                    pp.text = str(s_i + 1)
+                    pp.font.name = font_b
+                    pp.font.size = Pt(12)
+                    pp.font.bold = True
+                    pp.font.color.rgb = RGBColor(255, 255, 255)
+                    pp.alignment = PP_ALIGN.CENTER
+
+                    stb = sl.shapes.add_textbox(Inches(sx + 0.16), Inches(2.38), Inches(st_w - 0.32), Inches(card_h_st - 0.82))
+                    stf = stb.text_frame
+                    stf.word_wrap = True
+                    sp = stf.paragraphs[0]
+                    if ":" in s_txt and s_txt.index(":") <= 38:
+                        s_lead, s_rest = s_txt.split(":", 1)
+                        sp.text = s_lead.strip()
+                        sp.font.name = font_h
+                        sp.font.size = Pt(lead_fs)
+                        sp.font.bold = True
+                        sp.font.color.rgb = accent_rgb
+                        sp2 = stf.add_paragraph()
+                        sp2.text = s_rest.strip()
+                        sp2.space_before = Pt(5)
+                        sp2.font.name = font_b
+                        sp2.font.size = Pt(body_fs)
+                        sp2.font.color.rgb = fg_rgb
+                    else:
+                        sp.text = s_txt
+                        sp.font.name = font_b
+                        sp.font.size = Pt(body_fs)
+                        sp.font.color.rgb = fg_rgb
+
+                    if s_i < n_st - 1:
+                        arr = sl.shapes.add_shape(
+                            MSO_SHAPE.RIGHT_ARROW,
+                            Inches(sx + st_w + 0.05),
+                            Inches(1.68 + card_h_st / 2.0 - 0.13),
+                            Inches(arrow_gap - 0.10),
+                            Inches(0.26),
+                        )
+                        arr.fill.solid()
+                        arr.fill.fore_color.rgb = accent_rgb
+                        arr.line.fill.background()
+
+            if takeaway_txt:
+                tk_box = sl.shapes.add_shape(card_shape_kind, Inches(0.75), Inches(5.76), Inches(11.83), Inches(0.98))
                 tk_box.fill.solid()
                 tk_box.fill.fore_color.rgb = card_rgb
                 tk_box.line.color.rgb = accent_rgb
                 tktb = sl.shapes.add_textbox(Inches(1.02), Inches(5.92), Inches(11.30), Inches(0.68))
                 tkp = tktb.text_frame.paragraphs[0]
                 tkp.text = f"Key Outcome:  {takeaway_txt}"
-                tkp.font.name = "Calibri"
-                tkp.font.size = Pt(14)
+                tkp.font.name = font_b
+                tkp.font.size = Pt(13.5)
                 tkp.font.bold = True
                 tkp.font.color.rgb = fg_rgb
 
@@ -1136,7 +1642,7 @@ def _build_pptx(
             for g_i, g_img in enumerate(imgs):
                 bx, by, bw, bh = boxes[g_i]
                 audited_paths.append(g_img)
-                f_card = sl.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(bx), Inches(by), Inches(bw), Inches(bh))
+                f_card = sl.shapes.add_shape(card_shape_kind, Inches(bx), Inches(by), Inches(bw), Inches(bh))
                 f_card.fill.solid()
                 f_card.fill.fore_color.rgb = card_rgb
                 f_card.line.color.rgb = stroke_rgb
@@ -1146,14 +1652,14 @@ def _build_pptx(
                 ctb = sl.shapes.add_textbox(Inches(bx + 0.10), Inches(by + bh - 0.32), Inches(bw - 0.20), Inches(0.28))
                 cp = ctb.text_frame.paragraphs[0]
                 cp.text = cap_lbl
-                cp.font.name = "Calibri"
+                cp.font.name = font_b
                 cp.font.size = Pt(11)
                 cp.font.color.rgb = sub_rgb
                 cp.alignment = PP_ALIGN.CENTER
 
         elif raw_layout == "comparison":
-            l_title = l_title_raw or "Concept & Physical Intuition"
-            r_title = r_title_raw or "Mathematical Mechanism & Implications"
+            l_title = l_title_raw or "Current Challenge & Baseline"
+            r_title = r_title_raw or "Proposed Architecture & Advantage"
             half = max(1, (len(bullets) + 1) // 2)
             l_bullets = left_b or bullets[:half]
             r_bullets = right_b or bullets[half:]
@@ -1161,12 +1667,14 @@ def _build_pptx(
 
         else:
             right_visual = img_p or eq_img
+            has_right_panel = bool(right_visual is not None or can_use_native_chart)
             effective_bullets = bullets or (left_b + right_b)
-            has_text = bool(effective_bullets or tbl_data)
+            has_text = bool(effective_bullets or tbl_data or metrics)
             is_refs = raw_layout == "references"
 
-            if not right_visual and not tbl_data and not is_refs and 2 <= len(effective_bullets) <= 4:
+            if not has_right_panel and not tbl_data and not is_refs and 2 <= len(effective_bullets) <= 6:
                 n_b = len(effective_bullets)
+                max_b_len = max((len(x) for x in effective_bullets), default=80)
                 if n_b == 4:
                     grid_boxes = [
                         (0.75, 1.58, 5.76, 2.48),
@@ -1174,55 +1682,63 @@ def _build_pptx(
                         (0.75, 4.28, 5.76, 2.48),
                         (6.82, 4.28, 5.76, 2.48),
                     ]
+                elif n_b in (5, 6):
+                    cw_3 = (11.83 - 0.44) / 3.0
+                    grid_boxes = [
+                        (0.75 + (i % 3) * (cw_3 + 0.22), 1.58 + (i // 3) * 2.68, cw_3, 2.46)
+                        for i in range(n_b)
+                    ]
                 else:
                     row_h = (5.16 - 0.20 * (n_b - 1)) / n_b
                     grid_boxes = [(0.75, 1.58 + i * (row_h + 0.20), 11.83, row_h) for i in range(n_b)]
+                lead_pt = 15.0 if (n_b <= 4 and max_b_len <= 210) else 13.5
+                body_pt = 13.8 if (n_b <= 4 and max_b_len <= 210) else (12.2 if max_b_len <= 260 else 11.2)
                 for b_i, b_txt in enumerate(effective_bullets):
                     gx, gy, gw, gh = grid_boxes[b_i]
-                    fcard = sl.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(gx), Inches(gy), Inches(gw), Inches(gh))
+                    fcard = sl.shapes.add_shape(card_shape_kind, Inches(gx), Inches(gy), Inches(gw), Inches(gh))
                     fcard.fill.solid()
                     fcard.fill.fore_color.rgb = card_rgb
                     fcard.line.color.rgb = accent_rgb if b_i == 0 else stroke_rgb
 
-                    num_pill = sl.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(gx + 0.22), Inches(gy + 0.24), Inches(0.56), Inches(0.42))
+                    num_pill = sl.shapes.add_shape(card_shape_kind, Inches(gx + 0.20), Inches(gy + 0.22), Inches(0.52), Inches(0.40))
                     num_pill.fill.solid()
-                    num_pill.fill.fore_color.rgb = accent_rgb
+                    num_pill.fill.fore_color.rgb = accent_rgb if b_i % 2 == 0 else accent2_rgb
                     num_pill.line.fill.background()
                     np_p = num_pill.text_frame.paragraphs[0]
                     np_p.text = f"0{b_i + 1}"
-                    np_p.font.name = "Georgia"
-                    np_p.font.size = Pt(12.5)
+                    np_p.font.name = font_b
+                    np_p.font.size = Pt(11.5)
                     np_p.font.bold = True
-                    np_p.font.color.rgb = bg_rgb
+                    np_p.font.color.rgb = RGBColor(255, 255, 255)
                     np_p.alignment = PP_ALIGN.CENTER
 
-                    btb = sl.shapes.add_textbox(Inches(gx + 0.94), Inches(gy + 0.20), Inches(gw - 1.16), Inches(gh - 0.36))
+                    btb = sl.shapes.add_textbox(Inches(gx + 0.86), Inches(gy + 0.18), Inches(gw - 1.04), Inches(gh - 0.30))
                     btf = btb.text_frame
                     btf.word_wrap = True
                     bp_txt = btf.paragraphs[0]
-                    if ":" in b_txt and b_txt.index(":") <= 48:
+                    if ":" in b_txt and b_txt.index(":") <= 52:
                         lead, rest = b_txt.split(":", 1)
                         bp_txt.text = lead.strip()
-                        bp_txt.font.name = "Georgia"
-                        bp_txt.font.size = Pt(16)
+                        bp_txt.font.name = font_h
+                        bp_txt.font.size = Pt(lead_pt)
                         bp_txt.font.bold = True
-                        bp_txt.font.color.rgb = accent_rgb
+                        bp_txt.font.color.rgb = accent_rgb if b_i % 2 == 0 else accent2_rgb
                         bp_sub = btf.add_paragraph()
                         bp_sub.text = rest.strip()
                         bp_sub.space_before = Pt(4)
-                        bp_sub.font.name = "Calibri"
-                        bp_sub.font.size = Pt(14.5)
+                        bp_sub.font.name = font_b
+                        bp_sub.font.size = Pt(body_pt)
                         bp_sub.font.color.rgb = fg_rgb
                     else:
                         bp_txt.text = b_txt
-                        bp_txt.font.name = "Calibri"
-                        bp_txt.font.size = Pt(15)
+                        bp_txt.font.name = font_b
+                        bp_txt.font.size = Pt(body_pt)
                         bp_txt.font.color.rgb = fg_rgb
             else:
-                text_w_in = 5.95 if (right_visual and has_text) else 11.83
+                text_w_in = 5.75 if (has_right_panel and has_text) else 11.83
                 if effective_bullets:
                     b_card_h = 2.25 if tbl_data else 5.18
-                    b_card = sl.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.75), Inches(1.58), Inches(text_w_in), Inches(b_card_h))
+                    b_card = sl.shapes.add_shape(card_shape_kind, Inches(0.75), Inches(1.58), Inches(text_w_in), Inches(b_card_h))
                     b_card.fill.solid()
                     b_card.fill.fore_color.rgb = card_rgb
                     b_card.line.color.rgb = stroke_rgb
@@ -1234,8 +1750,8 @@ def _build_pptx(
                         pb = tfb.paragraphs[0] if b_i == 0 else tfb.add_paragraph()
                         pb.text = f"[{b_i + 1}]  {b_txt}" if is_refs else f"▸  {b_txt}"
                         pb.space_after = Pt(8 if is_refs else 10)
-                        pb.font.name = "Calibri"
-                        pb.font.size = Pt(13 if is_refs else (15.5 if len(effective_bullets) <= 5 else 14))
+                        pb.font.name = font_b
+                        pb.font.size = Pt(12.5 if is_refs else (14.5 if len(effective_bullets) <= 5 else 13))
                         pb.font.color.rgb = fg_rgb
 
                 if tbl_data:
@@ -1243,34 +1759,42 @@ def _build_pptx(
                     max_h = 2.74 if effective_bullets else (4.10 if takeaway_txt else 5.10)
                     _render_styled_table(sl, tbl_data, 0.75, top_y, text_w_in, max_h)
                     if takeaway_txt and not effective_bullets:
-                        tk_b = sl.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.75), Inches(5.88), Inches(text_w_in), Inches(0.88))
+                        tk_b = sl.shapes.add_shape(card_shape_kind, Inches(0.75), Inches(5.88), Inches(text_w_in), Inches(0.88))
                         tk_b.fill.solid()
                         tk_b.fill.fore_color.rgb = card_rgb
                         tk_b.line.color.rgb = accent_rgb
                         tkt = sl.shapes.add_textbox(Inches(1.02), Inches(6.02), Inches(text_w_in - 0.54), Inches(0.60))
                         tkp = tkt.text_frame.paragraphs[0]
                         tkp.text = f"Synthesis:  {takeaway_txt}"
-                        tkp.font.name = "Calibri"
+                        tkp.font.name = font_b
                         tkp.font.size = Pt(13.5)
                         tkp.font.bold = True
                         tkp.font.color.rgb = fg_rgb
 
-                if right_visual is not None:
-                    audited_paths.append(right_visual)
-                    box_l = 7.00 if has_text else 0.95
-                    box_w = 5.58 if has_text else 11.43
-                    v_card = sl.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(box_l), Inches(1.58), Inches(box_w), Inches(5.18))
+                if has_right_panel:
+                    box_l = 6.80 if has_text else 0.95
+                    box_w = 5.78 if has_text else 11.43
+                    v_card = sl.shapes.add_shape(card_shape_kind, Inches(box_l), Inches(1.58), Inches(box_w), Inches(5.18))
                     v_card.fill.solid()
                     v_card.fill.fore_color.rgb = card_rgb
                     v_card.line.color.rgb = accent_rgb
-                    if img_p is not None and eq_img is not None and img_p != eq_img:
-                        if _fit_picture(sl, eq_img, box_l + 0.15, 1.72, box_w - 0.30, 1.30):
+                    if can_use_native_chart and _add_native_pptx_chart(sl, chart_obj, box_l + 0.18, 1.72, box_w - 0.36, 4.88, pal, font_body=font_b):
+                        native_charts_added += 1
+                    elif can_use_native_chart and chart_obj:
+                        fallback_c_png = _render_inline_chart_png(chart_obj, eq_cache_dir, idx, t_key)
+                        if fallback_c_png is not None and _fit_picture(sl, fallback_c_png, box_l + 0.15, 1.72, box_w - 0.30, 4.88):
+                            audited_paths.append(fallback_c_png)
                             embedded_images += 1
-                        if _fit_picture(sl, img_p, box_l + 0.15, 3.15, box_w - 0.30, 3.45):
-                            embedded_images += 1
-                    else:
-                        if _fit_picture(sl, right_visual, box_l + 0.15, 1.72, box_w - 0.30, 4.88):
-                            embedded_images += 1
+                    elif right_visual is not None:
+                        audited_paths.append(right_visual)
+                        if img_p is not None and eq_img is not None and img_p != eq_img:
+                            if _fit_picture(sl, eq_img, box_l + 0.15, 1.72, box_w - 0.30, 1.30):
+                                embedded_images += 1
+                            if _fit_picture(sl, img_p, box_l + 0.15, 3.15, box_w - 0.30, 3.45):
+                                embedded_images += 1
+                        else:
+                            if _fit_picture(sl, right_visual, box_l + 0.15, 1.72, box_w - 0.30, 4.88):
+                                embedded_images += 1
 
         if notes_txt:
             sl.notes_slide.notes_text_frame.text = notes_txt
@@ -1285,8 +1809,11 @@ def _build_pptx(
     except Exception as exc:
         qa_audit = {"qa_error": str(exc)}
     return {
+        "design_system": t_key,
+        "chrome_style": chrome_style,
         "slides_created": total_slides,
         "embedded_images": embedded_images,
+        "native_editable_charts": native_charts_added,
         "layouts_used": layouts_used,
         "verified_references_added": len(bib_entries),
         "layout_audit": layout_audit,
@@ -1969,9 +2496,42 @@ CREATE_DOCUMENT_SCHEMA: Dict[str, Any] = {
             "output_path": {"type": "string", "description": "Optional destination path."},
             "theme": {
                 "type": "string",
-                "enum": ["dark", "midnight_executive", "oxford_navy", "teal_research", "nature_ivory", "light"],
-                "description": "Visual theme for pptx / html deliverables (default 'midnight_executive' or 'dark').",
+                "enum": [
+                    "auto",
+                    "investor_sequoia",
+                    "openai_swiss",
+                    "mckinsey_boardroom",
+                    "energyir_signature",
+                    "academic_keynote",
+                    "emerald_climate",
+                    "editorial_terracotta",
+                    "midnight_executive",
+                    "teal_research",
+                    "oxford_navy",
+                    "nature_ivory",
+                    "light",
+                    "dark",
+                ],
+                "description": (
+                    "Art-directed visual design system for pptx/html. Choose by audience (NEVER use the same dark theme for every deck): "
+                    "'investor_sequoia' (dark hero cover + crisp warm-white investor pitch slides), "
+                    "'openai_swiss' (minimalist Swiss stone-white product/platform grid), "
+                    "'mckinsey_boardroom' (navy top action-banner consulting layout), "
+                    "'energyir_signature' (obsidian cover + titanium & gold deep-tech brand), "
+                    "'academic_keynote' (MIT/Stanford warm ivory + crimson seminar), "
+                    "'emerald_climate' (forest + mint energy/sustainability), "
+                    "'editorial_terracotta' (espresso + cream keynote), or 'midnight_executive'/'teal_research' (dark keynote)."
+                ),
             },
+            "kicker": {"type": "string", "description": "Optional cover/eyebrow label, e.g. 'SERIES A INVESTOR PRESENTATION' or 'TECHNICAL ARCHITECTURE'."},
+            "brand_name": {"type": "string", "description": "Optional company/project brand name for slide footers, e.g. 'PhysIR · EnergyIR'."},
+            "brand_colors": {
+                "type": "object",
+                "description": "Optional custom hex brand palette: {bg: '#FAF9F6', card: '#FFFFFF', fg: '#0F172A', accent: '#2563EB', accent2: '#059669', hero_bg: '#0B132B'}.",
+            },
+            "font_heading": {"type": "string", "description": "Optional heading font family (e.g. 'Arial', 'Georgia', 'Helvetica Neue')."},
+            "font_body": {"type": "string", "description": "Optional body font family (e.g. 'Calibri', 'Arial')."},
+            "template_path": {"type": "string", "description": "Optional path to a user's existing corporate `.pptx` template master file."},
             "template": {
                 "type": "string",
                 "enum": ["arxiv_two_column", "nature_brief", "ieee_conference", "aps_revtex"],
@@ -1982,10 +2542,11 @@ CREATE_DOCUMENT_SCHEMA: Dict[str, Any] = {
                 "type": "array",
                 "description": (
                     "Slides for 'pptx' or 'html': [{layout?: 'equation_spotlight'|'split_figure'|'kpi_metrics'|'pipeline'|"
-                    "'table'|'bento_cards'|'comparison'|'references'|'section_divider', title, subtitle?, "
-                    "equation?: 'LaTeX PDE/formula', equations?: ['LaTeX 1', 'LaTeX 2'], "
-                    "chart?: {type: 'line'|'bar'|'scatter', title, x_label, y_label, x: [...], series: [{label, y: [...]}]}, "
+                    "'architecture_stack'|'timeline'|'table'|'bento_cards'|'comparison'|'references'|'section_divider', title, subtitle?, "
+                    "equation?: 'Single LaTeX formula (NEVER double-escape backslashes)', equations?: ['LaTeX 1', 'LaTeX 2'], "
+                    "chart?: {type: 'column'|'bar'|'horizontal_bar'|'line'|'doughnut'|'scatter', title, categories?: [...], x?: [...], series: [{label, values: [...]}]}, "
                     "function_plot?: {title, x_label, y_label, x_min, x_max, functions: [{label, expr}]}, "
+                    "layers?: ['Layer 4: ...', 'Layer 3: ...'], milestones?: ['Phase 1: ...', 'Phase 2: ...'], "
                     "steps?: ['Stage 1: ...', 'Stage 2: ...'], metrics?: [{value, label, delta?}], "
                     "table?: [['Header1','Header2'], ['val1','val2']], bullets?: ['Lead: Detailed 18-28 word explanation...'], "
                     "left_title?, left_bullets?, right_title?, right_bullets?, takeaway?, verification_badge?, citation?, notes?}]."
@@ -2074,7 +2635,7 @@ def _coerce_json_list(raw_val: Any, *, dicts_only: bool = False) -> List[Any]:
         for item in parsed:
             if isinstance(item, dict):
                 norm_item = dict(item)
-                for nested_k in ("metrics", "bullets", "left_bullets", "right_bullets", "paragraphs", "equations", "images", "captions", "headers", "rows"):
+                for nested_k in ("metrics", "bullets", "left_bullets", "right_bullets", "paragraphs", "equations", "images", "captions", "headers", "rows", "steps", "layers", "milestones"):
                     if isinstance(norm_item.get(nested_k), str) and norm_item[nested_k].strip().startswith("["):
                         norm_item[nested_k] = _coerce_json_list(norm_item[nested_k], dicts_only=(nested_k == "metrics"))
                 if isinstance(norm_item.get("table"), str) and norm_item["table"].strip().startswith(("[", "{")):
@@ -2133,7 +2694,7 @@ def handle_create_document(args: Dict[str, Any], **kwargs: Any) -> str:
             raw_title = Path(str(args["output_path"])).stem.replace("_", " ").strip()
     title = raw_title or "Emmy Deliverable"
     subtitle = str(args.get("subtitle") or "").strip()
-    theme = str(args.get("theme") or "dark").strip().lower()
+    theme = str(args.get("theme") or "auto").strip().lower()
     out_path = _resolve_output_path(args.get("output_path"), title, fmt)
     verify_online = bool(args.get("verify_citations_online", True))
 
@@ -2147,6 +2708,7 @@ def handle_create_document(args: Dict[str, Any], **kwargs: Any) -> str:
                 theme=theme,
                 references=references or None,
                 verify_citations_online=verify_online,
+                raw_args=args,
             )
         elif fmt == "docx":
             meta = _build_docx(
@@ -2167,6 +2729,12 @@ def handle_create_document(args: Dict[str, Any], **kwargs: Any) -> str:
             meta = _build_markdown(out_path, title, subtitle, items, args.get("markdown_content"))
 
         size_bytes = out_path.stat().st_size if out_path.is_file() else 0
+        try:
+            from path_linker import record_created_artifact
+
+            record_created_artifact(out_path)
+        except Exception:
+            pass
         file_uri = _to_file_uri(out_path)
         folder_uri = _to_file_uri(out_path.parent)
         return json.dumps(

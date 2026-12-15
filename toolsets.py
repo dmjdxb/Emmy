@@ -133,6 +133,7 @@ _TOOL_SEARCH_NEVER_DEFER = [
     "web_search", "web_extract",
     "vision_analyze", "image_generate", "ask_document", "create_document", "inspect_document_visuals",
     "create_scientific_figure", "create_scientific_paper", "verify_citations", "create_reproducibility_pack",
+    "send_message",
     # Everyday verification — Emmy's core loop, kept instant
     "symbolic_check", "numeric_verify", "units_check",
     # Rigorous numeric enclosure — a lightweight verifier reached whenever a numeric
@@ -486,8 +487,8 @@ TOOLSETS = {
             "session_search",
             # Code execution + delegation
             "execute_code", "delegate_task",
-            # Cronjob management
-            "cronjob",
+            # Cronjob & cross-channel messaging (WhatsApp / Slack / Telegram delivery from Desktop Chat)
+            "cronjob", "send_message",
             # Home Assistant smart home control (gated on HASS_TOKEN via check_fn)
             "ha_list_entities", "ha_get_state", "ha_list_services", "ha_call_service",
 

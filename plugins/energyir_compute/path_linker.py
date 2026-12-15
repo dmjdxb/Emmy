@@ -10,8 +10,45 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
-from typing import List
+import threading
+import time
+from typing import List, Tuple
 import urllib.parse
+
+_RECENT_ARTIFACTS_LOCK = threading.Lock()
+_RECENT_ARTIFACTS: List[Tuple[float, Path]] = []
+
+
+def record_created_artifact(path: Path) -> None:
+    """Record a newly generated file so Emmy deterministically appends a clickable link if the LLM omits the path."""
+    try:
+        resolved = path.resolve()
+        if not resolved.exists():
+            return
+    except Exception:
+        return
+    now = time.time()
+    with _RECENT_ARTIFACTS_LOCK:
+        _RECENT_ARTIFACTS[:] = [(ts, p) for ts, p in _RECENT_ARTIFACTS if (now - ts) < 180.0 and p != resolved]
+        _RECENT_ARTIFACTS.append((now, resolved))
+
+
+def append_unmentioned_created_artifacts(text: str) -> str:
+    """Append clickable `[Download] [Folder]` Markdown links for any artifacts created this turn that the LLM omitted."""
+    now = time.time()
+    with _RECENT_ARTIFACTS_LOCK:
+        fresh = [p for ts, p in _RECENT_ARTIFACTS if (now - ts) < 150.0]
+        _RECENT_ARTIFACTS.clear()
+    if not fresh or not text:
+        return text
+    missing_lines: List[str] = []
+    for p in fresh:
+        f_uri = _to_file_uri(p)
+        if p.name not in text and str(p) not in text and f_uri not in text:
+            missing_lines.append(f"**[{p.name}]({f_uri})** ([Open Folder]({_to_file_uri(p.parent)}))")
+    if not missing_lines:
+        return text
+    return text.rstrip() + "\n\n" + "\n".join(missing_lines)
 
 _LINK_OR_PATH_RE = re.compile(
     r'(\[[^\]]*\]\([^)]+\))'

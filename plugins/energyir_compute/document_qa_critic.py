@@ -243,6 +243,37 @@ def render_pptx_slides_to_pngs(
                 else:
                     draw.rectangle([x0, y0, x1, y1], fill=fill_rgb, outline=outline_rgb, width=1 if outline_rgb else 0)
 
+            # 3b. Native Editable PowerPoint Charts
+            if getattr(sh, "has_chart", False):
+                draw.rectangle([x0, y0, x1, y1], fill=(248, 250, 252) if sum(bg_color) > 380 else (24, 34, 64), outline=(37, 99, 235), width=2)
+                try:
+                    ch = sh.chart
+                    ch_title = ch.chart_title.text_frame.text.strip() if ch.has_title else "Native Editable Chart"
+                    f_ch = _load_font(15, bold=True)
+                    draw.text((x0 + 14, y0 + 12), ch_title[:64], fill=default_fg, font=f_ch)
+                    plots = list(ch.plots)
+                    if plots and plots[0].series:
+                        vals = [float(v or 0.0) for v in plots[0].series[0].values]
+                        cats = [str(c) for c in (plots[0].categories or range(1, len(vals) + 1))]
+                        vmax = max([abs(v) for v in vals] + [1e-9])
+                        n_b = max(1, len(vals))
+                        plot_x0, plot_y0 = x0 + 24, y0 + 48
+                        plot_w = max(60, w_px - 48)
+                        plot_h = max(60, h_px - 88)
+                        bw = max(12, int(plot_w / (n_b * 1.45)))
+                        gap_b = max(6, int((plot_w - bw * n_b) / max(1, n_b + 1)))
+                        f_sm = _load_font(11, bold=False)
+                        for bi, v in enumerate(vals[:10]):
+                            bx0 = plot_x0 + gap_b + bi * (bw + gap_b)
+                            bh = max(4, int((abs(v) / vmax) * (plot_h - 18)))
+                            by0 = plot_y0 + plot_h - bh
+                            draw.rectangle([bx0, by0, bx0 + bw, plot_y0 + plot_h], fill=(37, 99, 235))
+                            if bi < len(cats):
+                                draw.text((bx0, plot_y0 + plot_h + 4), cats[bi][:10], fill=default_fg, font=f_sm)
+                except Exception:
+                    pass
+                continue
+
             # 4. Text Frames
             if getattr(sh, "has_text_frame", False):
                 tf = sh.text_frame
@@ -342,13 +373,17 @@ def critique_pptx_deck(pptx_path: Path, *, render_images: bool = True) -> Dict[s
     for idx, sl in enumerate(prs.slides, start=1):
         texts: List[str] = []
         pics = 0
+        charts = 0
         tbl_cells = 0
         overflow_shapes = 0
         for sh in sl.shapes:
-            if sh.top.inches + sh.height.inches > 7.42:
+            is_full_bleed_spine = sh.top.inches <= 0.02 and sh.left.inches <= 0.02 and sh.width.inches <= 0.65
+            if not is_full_bleed_spine and (sh.top.inches + sh.height.inches > 7.42):
                 overflow_shapes += 1
             if sh.shape_type == MSO_SHAPE_TYPE.PICTURE:
                 pics += 1
+            elif getattr(sh, "has_chart", False):
+                charts += 1
             elif getattr(sh, "has_table", False):
                 if len(sh.table.rows) < 2:
                     issues.append(f"Slide {idx}: Table has only {len(sh.table.rows)} row (header only, 0 data rows).")
@@ -365,7 +400,7 @@ def critique_pptx_deck(pptx_path: Path, *, render_images: bool = True) -> Dict[s
         joined = "\n".join(texts)
         wc = len(re.findall(r"\b\w+\b", joined))
         total_words += wc
-        total_pictures += pics
+        total_pictures += pics + charts
         if tbl_cells > 0:
             total_tables += 1
 
@@ -375,11 +410,13 @@ def critique_pptx_deck(pptx_path: Path, *, render_images: bool = True) -> Dict[s
             or (idx == len(prs.slides) and any(k in joined.upper() for k in ("SUMMARY", "QUESTIONS", "THANK YOU", "CONCLUSION")))
         )
         if not is_cover_or_closing:
-            if len(texts) <= 1 and pics == 0 and tbl_cells == 0:
-                issues.append(f"Slide {idx}: BLANK BODY SLIDE (only title present, zero body text, table, or figure).")
-            elif wc < 18 and pics == 0 and tbl_cells == 0:
+            if len(texts) <= 1 and (pics + charts) == 0 and tbl_cells == 0:
+                issues.append(f"Slide {idx}: BLANK BODY SLIDE (only title present, zero body text, table, chart, or figure).")
+            elif wc < 18 and (pics + charts) == 0 and tbl_cells == 0:
                 issues.append(f"Slide {idx}: Under-developed content ({wc} words, 0 visuals/tables). Expand with concrete mechanisms and data.")
 
+        if re.search(r"\\\\?(?:frac|partial|nabla|cdot|mathcal|mathbf|mathrm|mathbb|leq|geq|sqrt)\b", joined):
+            issues.append(f"Slide {idx}: Raw unrendered LaTeX command leaked into slide text. Render equations as 600-DPI math plates or Unicode math.")
         if re.search(r"\bBold\s+Lead\b", joined):
             issues.append(f"Slide {idx}: Placeholder 'Bold Lead' leaked into visible text.")
         if re.search(r"\[\d+\][^\n]*\.\.\.", joined):

@@ -266,10 +266,11 @@ def build_reproducibility_pack(args: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def handle_create_reproducibility_pack(args: Dict[str, Any], **kwargs: Any) -> str:
-    from path_linker import auto_linkify_local_paths
+    from path_linker import auto_linkify_local_paths, record_created_artifact
 
     try:
         res = build_reproducibility_pack(args or {})
+        record_created_artifact(Path(res["zip_path"]))
         res["clickable_link"] = auto_linkify_local_paths(f"Reproducibility Pack (.zip): {res['zip_path']}")
         return json.dumps(res, ensure_ascii=False)
     except Exception as exc:

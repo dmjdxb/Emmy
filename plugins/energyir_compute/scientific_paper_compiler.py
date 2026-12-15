@@ -704,10 +704,11 @@ def compile_scientific_paper(args: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def handle_create_scientific_paper(args: Dict[str, Any], **kwargs: Any) -> str:
-    from path_linker import auto_linkify_local_paths
+    from path_linker import auto_linkify_local_paths, record_created_artifact
 
     try:
         res = compile_scientific_paper(args or {})
+        record_created_artifact(Path(res["pdf_path"]))
         res["clickable_links"] = auto_linkify_local_paths(
             f"Compiled PDF: {res['pdf_path']} | arXiv LaTeX Source: {res['latex_path']} | BibTeX: {res['bib_path']}"
         )

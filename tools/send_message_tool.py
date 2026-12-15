@@ -126,12 +126,12 @@ async def _send_telegram_message_with_retry(bot, *, attempts: int = 3, **kwargs)
 SEND_MESSAGE_SCHEMA = {
     "name": "send_message",
     "description": (
-        "Send a message to a connected messaging platform, or list available targets.\n\n"
-        "IMPORTANT: When the user asks to send to a specific channel or person "
-        "(not just a bare platform name), call send_message(action='list') FIRST to see "
-        "available targets, then send to the correct one.\n"
-        "If the user just says a platform name like 'send to telegram', send directly "
-        "to the home channel without listing first."
+        "Send a message and/or file attachment (.pptx, .pdf, .docx, .xlsx, .png, .zip) to a connected messaging platform "
+        "(including WhatsApp, Slack, Telegram, Discord, Signal), or list available targets.\n\n"
+        "- For WhatsApp: when the user says 'send to my WhatsApp', pass `target='whatsapp'` directly (auto-delivers to the "
+        "user's paired WhatsApp self-chat) and pass `file_path='/abs/path/to/file.pptx'` for any presentation or document!\n"
+        "- For Slack/Discord/Telegram specific channels: call `send_message(action='list')` first if you need channel IDs, "
+        "or pass `target='slack'` / `target='telegram'` for the default home channel."
     ),
     "parameters": {
         "type": "object",
@@ -139,20 +139,86 @@ SEND_MESSAGE_SCHEMA = {
             "action": {
                 "type": "string",
                 "enum": ["send", "list"],
-                "description": "Action to perform. 'send' (default) sends a message. 'list' returns all available channels/contacts across connected platforms."
+                "description": "Action to perform. 'send' (default) sends a message/file. 'list' returns all available channels/contacts across connected platforms."
             },
             "target": {
                 "type": "string",
-                "description": "Delivery target. Format: 'platform' (uses home channel), 'platform:#channel-name', 'platform:chat_id', or 'platform:chat_id:thread_id' for Telegram topics and Discord threads. Examples: 'telegram', 'telegram:-1001234567890:17585', 'discord:999888777:555444333', 'discord:#bot-home', 'slack:#engineering', 'signal:+155****4567', 'matrix:!roomid:server.org', 'matrix:@user:server.org', 'yuanbao:direct:<account_id>' (DM), 'yuanbao:group:<group_code>' (group chat)"
+                "description": "Delivery target. Examples: 'whatsapp' (user's paired WhatsApp self-chat), 'whatsapp:+971569000479', 'slack', 'slack:#engineering', 'telegram', 'discord:#bot-home', 'signal:+155****4567'."
             },
             "message": {
                 "type": "string",
-                "description": "The message text to send. To send an image or file, include MEDIA:<local_path> (e.g. 'MEDIA:/tmp/report.pdf') in the message — the platform will deliver it as a native media attachment."
+                "description": "The message or caption text to send. Optional when `file_path` or `file_paths` is provided. You can also embed MEDIA:<local_path> inline."
+            },
+            "file_path": {
+                "type": "string",
+                "description": "Optional local file path (.pptx, .pdf, .docx, .xlsx, .png, .zip, etc.) to deliver as a native attachment."
+            },
+            "file_paths": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Optional list of local file paths to deliver as native attachments."
             }
         },
         "required": []
     }
 }
+
+
+def _normalize_whatsapp_jid(raw_id: str) -> str | None:
+    """Normalize a phone number, Baileys `me.id` (`971...:12@s.whatsapp.net`), or JID into `<digits>@s.whatsapp.net`."""
+    s = str(raw_id or "").strip()
+    if not s:
+        return None
+    if s.endswith("@g.us") or s.endswith("@lid"):
+        return s
+    digits = re.sub(r"[^0-9]", "", s.split(":", 1)[0].split("@", 1)[0])
+    if len(digits) >= 7:
+        return f"{digits}@s.whatsapp.net"
+    return None
+
+
+def _resolve_paired_whatsapp_self_jid(extra: dict | None = None) -> str | None:
+    """Auto-discover the user's paired WhatsApp self-chat JID from live bridge `/health`, `creds.json`, or `WHATSAPP_ALLOWED_USERS`."""
+    extra = extra or {}
+    bridge_port = int(extra.get("bridge_port") or os.getenv("WHATSAPP_BRIDGE_PORT") or 3000)
+    # 1. Live bridge /health
+    try:
+        import urllib.request
+
+        with urllib.request.urlopen(f"http://127.0.0.1:{bridge_port}/health", timeout=1.5) as resp:
+            if resp.status == 200:
+                h_data = json.loads(resp.read().decode("utf-8"))
+                jid = _normalize_whatsapp_jid(h_data.get("user") or "")
+                if jid:
+                    return jid
+    except Exception:
+        pass
+
+    # 2. Paired Baileys session creds.json
+    try:
+        from gateway.whatsapp_identity import _candidate_whatsapp_session_dirs
+
+        for sdir in _candidate_whatsapp_session_dirs():
+            creds_p = sdir / "creds.json"
+            if creds_p.is_file():
+                creds = json.loads(creds_p.read_text(encoding="utf-8"))
+                me = creds.get("me") if isinstance(creds, dict) else None
+                if isinstance(me, dict):
+                    jid = _normalize_whatsapp_jid(me.get("id") or "")
+                    if jid:
+                        return jid
+    except Exception:
+        pass
+
+    # 3. WHATSAPP_ALLOWED_USERS env/extra
+    raw_allowed = str(extra.get("allowed_users") or os.getenv("WHATSAPP_ALLOWED_USERS") or "").strip()
+    if raw_allowed:
+        first_tok = [t.strip() for t in raw_allowed.split(",") if t.strip()]
+        if first_tok:
+            jid = _normalize_whatsapp_jid(first_tok[0])
+            if jid:
+                return jid
+    return None
 
 
 def send_message_tool(args, **kw):
@@ -169,21 +235,69 @@ def _handle_list():
     """Return formatted list of available messaging targets."""
     try:
         from gateway.channel_directory import format_directory_for_display
-        return json.dumps({"targets": format_directory_for_display()})
+        base = format_directory_for_display()
+        wa_jid = _resolve_paired_whatsapp_self_jid()
+        if wa_jid and "whatsapp" not in str(base).lower():
+            suffix = f"\nWhatsApp:\n  - whatsapp (paired self-chat: {wa_jid})"
+            base = (str(base).rstrip() + suffix).strip()
+        return json.dumps({"targets": base})
     except Exception as e:
         return json.dumps(_error(f"Failed to load channel directory: {e}"))
 
 
+def _resolve_attachment_arg_path(raw_fp: str) -> str | None:
+    s = str(raw_fp or "").strip()
+    if not s:
+        return None
+    if s.startswith("file://"):
+        import urllib.parse
+
+        s = urllib.parse.unquote(s[7:])
+    p = os.path.expanduser(s)
+    if os.path.isfile(p):
+        return os.path.abspath(p)
+    try:
+        from pathlib import Path as _P
+        import sys as _sys
+
+        for _plug in (
+            str(_P.home() / ".emmy" / "hermes-agent" / "plugins" / "energyir_compute"),
+            str(_P.home() / "code" / "Emmy" / "plugins" / "energyir_compute"),
+        ):
+            if os.path.isdir(_plug) and _plug not in _sys.path:
+                _sys.path.insert(0, _plug)
+        from path_linker import heal_missing_local_artifact_path
+
+        healed = heal_missing_local_artifact_path(_P(p))
+        if healed is not None and healed.is_file():
+            return str(healed.resolve())
+    except Exception:
+        pass
+    return p
+
+
 def _handle_send(args):
     """Send a message to a platform target."""
-    target = args.get("target", "")
-    message = args.get("message", "")
+    target = str(args.get("target") or "").strip()
+    message = str(args.get("message") or "")
+    extra_fpaths: list[str] = []
+    if args.get("file_path"):
+        extra_fpaths.append(str(args["file_path"]))
+    if isinstance(args.get("file_paths"), list):
+        extra_fpaths.extend(str(x) for x in args["file_paths"] if x)
+    for raw_fp in extra_fpaths:
+        resolved_fp = _resolve_attachment_arg_path(raw_fp)
+        if resolved_fp and f"MEDIA:{resolved_fp}" not in message:
+            message = (message.rstrip() + f"\nMEDIA:{resolved_fp}").strip()
+
     if not target or not message:
-        return tool_error("Both 'target' and 'message' are required when action='send'")
+        return tool_error("Provide 'target' (e.g. 'whatsapp') and either 'message' or 'file_path' when action='send'")
 
     parts = target.split(":", 1)
     platform_name = parts[0].strip().lower()
     target_ref = parts[1].strip() if len(parts) > 1 else None
+    if platform_name == "whatsapp" and target_ref and target_ref.lower() in {"me", "self", "my notes", "notes", "you", "home"}:
+        target_ref = None
     chat_id = None
     thread_id = None
 
@@ -229,9 +343,13 @@ def _handle_send(args):
 
     pconfig = config.platforms.get(platform)
     if not pconfig or not pconfig.enabled:
-        # Weixin can be configured purely via .env; synthesize a pconfig so
-        # send_message and cron delivery work without a gateway.yaml entry.
-        if platform_name == "weixin":
+        if platform_name == "whatsapp" and _resolve_paired_whatsapp_self_jid():
+            from gateway.config import PlatformConfig
+            pconfig = PlatformConfig(
+                enabled=True,
+                extra={"bridge_port": int(os.getenv("WHATSAPP_BRIDGE_PORT") or 3000)},
+            )
+        elif platform_name == "weixin":
             wx_token = os.getenv("WEIXIN_TOKEN", "").strip()
             wx_account = os.getenv("WEIXIN_ACCOUNT_ID", "").strip()
             if wx_token and wx_account:
@@ -265,6 +383,11 @@ def _handle_send(args):
     used_home_channel = False
     if not chat_id:
         home = config.get_home_channel(platform)
+        if not home and platform_name == "whatsapp":
+            wa_self = _resolve_paired_whatsapp_self_jid(pconfig.extra if pconfig else None)
+            if wa_self:
+                from gateway.config import HomeChannel
+                home = HomeChannel(platform=platform, chat_id=wa_self, name="WhatsApp Self-Chat")
         if not home and platform_name == "weixin":
             wx_home = os.getenv("WEIXIN_HOME_CHANNEL", "").strip()
             if wx_home:
@@ -399,6 +522,12 @@ def _parse_target_ref(platform_name: str, target_ref: str):
         match = _EMAIL_TARGET_RE.fullmatch(target_ref)
         if match:
             return target_ref.strip(), None, True
+    if platform_name == "whatsapp":
+        if target_ref.endswith(("@s.whatsapp.net", "@g.us", "@lid")):
+            return target_ref, None, True
+        wa_norm = _normalize_whatsapp_jid(target_ref)
+        if wa_norm:
+            return wa_norm, None, True
     if platform_name in _PHONE_PLATFORMS:
         match = _E164_TARGET_RE.fullmatch(target_ref)
         if match:
@@ -749,6 +878,41 @@ async def _send_to_platform(platform, pconfig, chat_id, message, thread_id=None,
             last_result = result
         return last_result
 
+    # --- WhatsApp: native text + document/image/audio attachment support via local Baileys bridge ---
+    if platform == Platform.WHATSAPP and media_files:
+        last_result = None
+        if chunks:
+            for i, chunk in enumerate(chunks):
+                is_last = (i == len(chunks) - 1)
+                result = await _send_whatsapp(
+                    pconfig.extra,
+                    chat_id,
+                    chunk,
+                    media_files=media_files if is_last else None,
+                    force_document=force_document,
+                )
+                if isinstance(result, dict) and result.get("error"):
+                    return result
+                last_result = result
+            return last_result
+        return await _send_whatsapp(
+            pconfig.extra,
+            chat_id,
+            "",
+            media_files=media_files,
+            force_document=force_document,
+        )
+
+    # --- Slack: native text + file upload support via Slack Web API ---
+    if platform == Platform.SLACK and media_files:
+        last_result = None
+        if chunks:
+            for chunk in chunks:
+                last_result = await _send_slack(pconfig.token, chat_id, chunk, thread_ts=thread_id)
+                if isinstance(last_result, dict) and last_result.get("error"):
+                    return last_result
+        return await _send_slack(pconfig.token, chat_id, "", thread_ts=thread_id, media_files=media_files)
+
     # --- Non-media platforms ---
     if media_files and not message.strip():
         return {
@@ -1049,8 +1213,8 @@ async def _send_telegram(token, chat_id, message, media_files=None, thread_id=No
         return _error(f"Telegram send failed: {e}")
 
 
-async def _send_slack(token, chat_id, message, thread_ts=None):
-    """Send via Slack Web API."""
+async def _send_slack(token, chat_id, message, thread_ts=None, media_files=None):
+    """Send text and/or file attachments via Slack Web API."""
     try:
         import aiohttp
     except ImportError:
@@ -1059,45 +1223,142 @@ async def _send_slack(token, chat_id, message, thread_ts=None):
         from gateway.platforms.base import resolve_proxy_url, proxy_kwargs_for_aiohttp
         _proxy = resolve_proxy_url()
         _sess_kw, _req_kw = proxy_kwargs_for_aiohttp(_proxy)
-        url = "https://slack.com/api/chat.postMessage"
-        headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30), **_sess_kw) as session:
-            payload = {"channel": chat_id, "text": message, "mrkdwn": True}
-            if thread_ts:
-                payload["thread_ts"] = thread_ts
-            async with session.post(url, headers=headers, json=payload, **_req_kw) as resp:
-                data = await resp.json()
-                if data.get("ok"):
-                    return {"success": True, "platform": "slack", "chat_id": chat_id, "message_id": data.get("ts")}
-                return _error(f"Slack API error: {data.get('error', 'unknown')}")
+        headers_auth = {"Authorization": f"Bearer {token}"}
+        last_ts = None
+        warnings = []
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60), **_sess_kw) as session:
+            if message and message.strip():
+                url = "https://slack.com/api/chat.postMessage"
+                payload = {"channel": chat_id, "text": message, "mrkdwn": True}
+                if thread_ts:
+                    payload["thread_ts"] = thread_ts
+                async with session.post(url, headers={**headers_auth, "Content-Type": "application/json"}, json=payload, **_req_kw) as resp:
+                    data = await resp.json()
+                    if not data.get("ok"):
+                        return _error(f"Slack API error: {data.get('error', 'unknown')}")
+                    last_ts = data.get("ts")
+
+            for media_path, _is_voice in (media_files or []):
+                if not os.path.isfile(media_path):
+                    warnings.append(f"File not found: {media_path}")
+                    continue
+                fname = os.path.basename(media_path)
+                fsize = os.path.getsize(media_path)
+                async with session.get(
+                    "https://slack.com/api/files.getUploadURLExternal",
+                    headers=headers_auth,
+                    params={"filename": fname, "length": str(fsize)},
+                    **_req_kw,
+                ) as u_resp:
+                    u_data = await u_resp.json()
+                    if not u_data.get("ok"):
+                        warnings.append(f"Slack upload URL error for {fname}: {u_data.get('error')}")
+                        continue
+                    up_url = u_data["upload_url"]
+                    file_id = u_data["file_id"]
+                with open(media_path, "rb") as fh:
+                    async with session.post(up_url, data=fh.read(), **_req_kw) as p_resp:
+                        if p_resp.status >= 400:
+                            warnings.append(f"Slack binary upload HTTP {p_resp.status} for {fname}")
+                            continue
+                comp_payload = {"files": [{"id": file_id, "title": fname}], "channel_id": chat_id}
+                if thread_ts:
+                    comp_payload["thread_ts"] = thread_ts
+                async with session.post(
+                    "https://slack.com/api/files.completeUploadExternal",
+                    headers={**headers_auth, "Content-Type": "application/json"},
+                    json=comp_payload,
+                    **_req_kw,
+                ) as c_resp:
+                    c_data = await c_resp.json()
+                    if not c_data.get("ok"):
+                        warnings.append(f"Slack completeUpload error for {fname}: {c_data.get('error')}")
+        res_s = {"success": True, "platform": "slack", "chat_id": chat_id, "message_id": last_ts}
+        if warnings:
+            res_s["warnings"] = warnings
+        return res_s
     except Exception as e:
         return _error(f"Slack send failed: {e}")
 
 
-async def _send_whatsapp(extra, chat_id, message):
-    """Send via the local WhatsApp bridge HTTP API."""
+async def _send_whatsapp(extra, chat_id, message, media_files=None, force_document=False):
+    """Send text and/or native document/image/video/audio attachments via the local WhatsApp bridge HTTP API."""
     try:
         import aiohttp
     except ImportError:
         return {"error": "aiohttp not installed. Run: pip install aiohttp"}
     try:
-        bridge_port = extra.get("bridge_port", 3000)
+        extra = extra or {}
+        bridge_port = int(extra.get("bridge_port") or os.getenv("WHATSAPP_BRIDGE_PORT") or 3000)
+        norm_jid = _normalize_whatsapp_jid(chat_id) or chat_id
+        media_files = list(media_files or [])
+        last_msg_id = None
+        warnings: list[str] = []
+
         async with aiohttp.ClientSession() as session:
-            async with session.post(
-                f"http://localhost:{bridge_port}/send",
-                json={"chatId": chat_id, "message": message},
-                timeout=aiohttp.ClientTimeout(total=30),
-            ) as resp:
-                if resp.status == 200:
-                    data = await resp.json()
-                    return {
-                        "success": True,
-                        "platform": "whatsapp",
-                        "chat_id": chat_id,
-                        "message_id": data.get("messageId"),
-                    }
-                body = await resp.text()
-                return _error(f"WhatsApp bridge error ({resp.status}): {body}")
+            # If there is a single file attachment and a short caption (< 900 chars), attach caption directly to the file!
+            attach_caption_inline = bool(len(media_files) == 1 and message and len(message) < 900)
+            if message and message.strip() and not attach_caption_inline:
+                async with session.post(
+                    f"http://127.0.0.1:{bridge_port}/send",
+                    json={"chatId": norm_jid, "message": message},
+                    timeout=aiohttp.ClientTimeout(total=30),
+                ) as resp:
+                    if resp.status == 200:
+                        data = await resp.json()
+                        last_msg_id = data.get("messageId")
+                    else:
+                        body = await resp.text()
+                        return _error(f"WhatsApp bridge error ({resp.status}): {body}")
+
+            for m_idx, (media_path, is_voice) in enumerate(media_files):
+                resolved_mp = _resolve_attachment_arg_path(media_path) or media_path
+                if not os.path.isfile(resolved_mp):
+                    warnings.append(f"Attachment not found on disk: {media_path}")
+                    continue
+                ext = os.path.splitext(resolved_mp)[1].lower()
+                if force_document:
+                    m_type = "document"
+                elif is_voice or ext in _AUDIO_EXTS:
+                    m_type = "audio"
+                elif ext in _IMAGE_EXTS:
+                    m_type = "image"
+                elif ext in _VIDEO_EXTS:
+                    m_type = "video"
+                else:
+                    m_type = "document"
+                payload: dict = {
+                    "chatId": norm_jid,
+                    "filePath": resolved_mp,
+                    "mediaType": m_type,
+                    "fileName": os.path.basename(resolved_mp),
+                }
+                if attach_caption_inline and m_idx == 0 and message.strip():
+                    payload["caption"] = message.strip()
+                async with session.post(
+                    f"http://127.0.0.1:{bridge_port}/send-media",
+                    json=payload,
+                    timeout=aiohttp.ClientTimeout(total=120),
+                ) as m_resp:
+                    if m_resp.status == 200:
+                        m_data = await m_resp.json()
+                        last_msg_id = m_data.get("messageId") or last_msg_id
+                    else:
+                        body = await m_resp.text()
+                        return _error(f"WhatsApp media send error ({m_resp.status}): {body}")
+
+        if media_files and last_msg_id is None and warnings:
+            return _error("; ".join(warnings))
+        out_res: dict = {
+            "success": True,
+            "platform": "whatsapp",
+            "chat_id": norm_jid,
+            "message_id": last_msg_id,
+            "attachments_sent": len(media_files) - len(warnings),
+        }
+        if warnings:
+            out_res["warnings"] = warnings
+        return out_res
     except Exception as e:
         return _error(f"WhatsApp send failed: {e}")
 
@@ -1683,9 +1944,15 @@ def _check_send_message():
         return True
     try:
         from gateway.status import is_gateway_running
-        return is_gateway_running()
+        if is_gateway_running():
+            return True
     except Exception:
-        return False
+        pass
+    if _resolve_paired_whatsapp_self_jid() is not None:
+        return True
+    if os.getenv("SLACK_BOT_TOKEN") or os.getenv("TELEGRAM_BOT_TOKEN"):
+        return True
+    return False
 
 
 async def _send_qqbot(pconfig, chat_id, message):

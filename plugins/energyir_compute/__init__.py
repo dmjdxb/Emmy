@@ -33,7 +33,7 @@ from local_engine_manager import (  # noqa: E402
     set_compute_mode,
 )
 from office_artifact_tool import CREATE_DOCUMENT_SCHEMA, handle_create_document  # noqa: E402
-from path_linker import auto_linkify_local_paths  # noqa: E402
+from path_linker import append_unmentioned_created_artifacts, auto_linkify_local_paths  # noqa: E402
 from persistent_swarm_cmd import execute_persistent_swarm_command  # noqa: E402
 from reproducibility_pack import CREATE_REPRODUCIBILITY_PACK_SCHEMA, handle_create_reproducibility_pack  # noqa: E402
 from scientific_figure_studio import CREATE_SCIENTIFIC_FIGURE_SCHEMA, handle_create_scientific_figure  # noqa: E402
@@ -380,6 +380,7 @@ def register(ctx: Any) -> None:
             if not response_text:
                 return None
             linked = auto_linkify_local_paths(response_text)
+            linked = append_unmentioned_created_artifacts(linked)
             return linked if linked != response_text else None
 
         try:
