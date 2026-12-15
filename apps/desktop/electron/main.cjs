@@ -1232,8 +1232,8 @@ async function resolveHealedBranch(updateRoot, branch) {
 // ── Packaged self-update (built-in https; NO npm modules) ──────────────────
 // CRITICAL: this app ships NO node_modules in the asar (the renderer is
 // Vite-bundled into dist/, native deps are staged separately), so the MAIN
-// process can only require Node/Electron built-ins — `require('electron-
-// updater')` would throw "Cannot find module". We therefore drive updates for
+// process can only require Node/Electron built-ins — loading electron-updater
+// would throw "Cannot find module". We therefore drive updates for
 // downloaded builds (IS_PACKAGED) with the built-in https client against the
 // public GitHub releases API: check the latest tag, and on apply download the
 // signed dmg/exe and open it for the user to drop into Applications (a drag-
@@ -1333,7 +1333,19 @@ function httpsDownload(url, dest, onPercent, redirectsLeft = 5) {
 function latestReleaseAssetForPlatform(rel) {
   const assets = (rel && rel.assets) || []
   const find = re => assets.find(a => re.test(a.name))
-  return IS_WINDOWS ? find(/win.*\.exe$/i) || find(/\.exe$/i) : find(/mac.*\.dmg$/i)
+  if (IS_WINDOWS) return find(/win.*\.exe$/i) || find(/\.exe$/i)
+  if (IS_MAC) return find(/mac.*\.dmg$/i) || find(/\.dmg$/i)
+  return find(/linux.*\.AppImage$/i) || find(/\.AppImage$/i)
+}
+
+function hasPlatformBackendAsset(rel) {
+  if (IS_WINDOWS) return true
+  const expected = `emmy-backend-${process.platform}-${process.arch}.tar.gz`
+  if (expected !== 'emmy-backend-darwin-arm64.tar.gz' && expected !== 'emmy-backend-linux-x64.tar.gz') {
+    return true
+  }
+  const assets = (rel && rel.assets) || []
+  return assets.some(a => a && a.name === expected && a.browser_download_url)
 }
 
 async function checkUpdatesViaGitHub() {
@@ -1341,7 +1353,8 @@ async function checkUpdatesViaGitHub() {
   try {
     const rel = await httpsGetJson(`https://api.github.com/repos/${GH_REPO}/releases/latest`)
     const latest = String(rel.tag_name || '').replace(/^v/, '')
-    const available = !!latest && isVersionNewer(latest, current)
+    const platformReady = !!latestReleaseAssetForPlatform(rel) && hasPlatformBackendAsset(rel)
+    const available = !!latest && isVersionNewer(latest, current) && platformReady
     return {
       supported: true,
       // The overlay/About key off behind>0 && targetSha to show "update ready".
