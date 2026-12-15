@@ -731,3 +731,135 @@ export function getElevenLabsVoices(): Promise<ElevenLabsVoicesResponse> {
     path: '/api/audio/elevenlabs/voices'
   })
 }
+
+export interface FrontierArchitectUiStatus {
+  ok: boolean
+  configured: boolean
+  key_is_set: boolean
+  key_redacted: string | null
+  base_url: string
+  manual_model_override: string
+  provider: {
+    provider_id: string
+    display_name: string
+    base_url: string
+    wire_protocol: string
+  } | null
+  resolved_model: {
+    model_id: string
+    negotiated_reasoning_mode: string
+    pricing_source: string
+    input_usd_per_1m?: number
+    output_usd_per_1m?: number
+    stepped_down_from?: string[]
+  } | null
+  budget: {
+    policy: {
+      max_usd_per_campaign: number
+      max_usd_per_day: number
+      max_calls_per_hour: number
+      max_tokens_per_call: number
+      local_only_locked: boolean
+    }
+    campaign_spent_usd: number
+    daily_spent_usd: number
+    daily_remaining_usd: number
+    calls_last_hour: number
+    budget_exhausted: boolean
+  }
+}
+
+export interface PersistentSwarmCampaignNode {
+  node_id: string
+  order: number
+  title: string
+  kind: string
+  verdict: string
+  depends_on: string[]
+  rollouts_attempted: number
+  artifact_relpath: string
+  summary: string
+}
+
+export interface PersistentSwarmCampaignInfo {
+  campaign_id: string
+  title: string
+  north_star_goal: string
+  campaign_dir: string
+  state: string
+  campaign_verdict: string
+  total_nodes: number
+  verdict_counts: Record<string, number>
+  total_verified_lean_lines: number
+  total_verified_declarations: number
+  tombstones_remembered: number
+  active_uncollapsed_mcts_nodes: number
+  worm_chain_verified: boolean
+  worm_entries: number
+  disk_mib?: number
+  nodes: PersistentSwarmCampaignNode[]
+  recent_events?: Array<Record<string, unknown>>
+}
+
+export interface PersistentSwarmUiStatus {
+  ok: boolean
+  dormant: boolean
+  any_running: boolean
+  any_paused: boolean
+  active_campaign: PersistentSwarmCampaignInfo | null
+  campaigns: PersistentSwarmCampaignInfo[]
+  architect: FrontierArchitectUiStatus
+}
+
+export function getFrontierArchitectStatus(): Promise<FrontierArchitectUiStatus> {
+  return window.hermesDesktop.api<FrontierArchitectUiStatus>({
+    path: '/api/frontier-architect/status'
+  })
+}
+
+export function configureFrontierArchitect(body: {
+  api_key?: string
+  base_url?: string
+  manual_model_override?: string
+  max_usd_per_campaign?: number
+  max_usd_per_day?: number
+  max_calls_per_hour?: number
+  local_only_locked?: boolean
+}): Promise<FrontierArchitectUiStatus> {
+  return window.hermesDesktop.api<FrontierArchitectUiStatus>({
+    path: '/api/frontier-architect/configure',
+    method: 'POST',
+    body
+  })
+}
+
+export function probeFrontierArchitect(): Promise<FrontierArchitectUiStatus> {
+  return window.hermesDesktop.api<FrontierArchitectUiStatus>({
+    path: '/api/frontier-architect/probe',
+    method: 'POST',
+    body: {}
+  })
+}
+
+export function getPersistentSwarmStatus(campaignId = ''): Promise<PersistentSwarmUiStatus> {
+  const qs = campaignId ? `?campaign_id=${encodeURIComponent(campaignId)}` : ''
+  return window.hermesDesktop.api<PersistentSwarmUiStatus>({
+    path: `/api/persistent-swarm/status${qs}`
+  })
+}
+
+export function controlPersistentSwarm(body: {
+  action: 'start' | 'pause' | 'resume' | 'stop' | 'push' | 'status'
+  campaign_id?: string
+  goal?: string
+  title?: string
+  background?: boolean
+  remote_repo?: string
+  allow_public?: boolean
+}): Promise<PersistentSwarmUiStatus> {
+  return window.hermesDesktop.api<PersistentSwarmUiStatus>({
+    path: '/api/persistent-swarm/control',
+    method: 'POST',
+    body
+  })
+}

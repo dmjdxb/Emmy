@@ -114,8 +114,22 @@ export function isLikelyLocalDirectoryUrl(fileUrl: string, labelText?: string): 
  * bare `<file://...>` / `file:///...` links outside inline code into
  * `#local-file/<encoded>` so `MarkdownLink` can open, download, or reveal them.
  */
+const RAW_LOCAL_TARGET_PREFIX_RE = /^(?:file:\/\/|(?:sandbox:)?(?:\/Users\/|\/home\/|\/tmp\/|\/var\/folders\/|\/private\/var\/|~\/|[A-Za-z]:[\\/]))/i
+
+function normalizeToFileUrl(rawTarget: string): string {
+  const trimmed = rawTarget.trim()
+  if (/^file:\/\//i.test(trimmed)) {
+    return trimmed
+  }
+  const withoutSandbox = trimmed.replace(/^sandbox:/i, '')
+  if (/^[A-Za-z]:[\\/]/.test(withoutSandbox)) {
+    return `file:///${withoutSandbox.replace(/\\/g, '/')}`
+  }
+  return `file://${withoutSandbox}`
+}
+
 export function rewriteFileUrlsForStreamdown(text: string): string {
-  if (!text || !/file:\/\//i.test(text)) {
+  if (!text || !/(?:file:\/\/|sandbox:|\/Users\/|\/home\/|\/tmp\/|\/var\/folders\/|\/private\/var\/|~\/|[A-Za-z]:[\\/])/i.test(text)) {
     return text
   }
 
@@ -130,7 +144,7 @@ export function rewriteFileUrlsForStreamdown(text: string): string {
       let i = 0
 
       while (i < segment.length) {
-        if (segment[i] === ']' && segment[i + 1] === '(' && /^file:\/\//i.test(segment.slice(i + 2, i + 10))) {
+        if (segment[i] === ']' && segment[i + 1] === '(' && RAW_LOCAL_TARGET_PREFIX_RE.test(segment.slice(i + 2, i + 26))) {
           let cursor = i + 2
           let depth = 1
 
@@ -156,7 +170,7 @@ export function rewriteFileUrlsForStreamdown(text: string): string {
           if (depth === 0) {
             const rawTarget = segment.slice(i + 2, cursor).trim()
 
-            out += `](${encodeLocalFileHref(rawTarget)})`
+            out += `](${encodeLocalFileHref(normalizeToFileUrl(rawTarget))})`
             i = cursor + 1
             continue
           }

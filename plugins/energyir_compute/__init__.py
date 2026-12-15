@@ -34,6 +34,7 @@ from local_engine_manager import (  # noqa: E402
 )
 from office_artifact_tool import CREATE_DOCUMENT_SCHEMA, handle_create_document  # noqa: E402
 from path_linker import auto_linkify_local_paths  # noqa: E402
+from persistent_swarm_cmd import execute_persistent_swarm_command  # noqa: E402
 from reproducibility_pack import CREATE_REPRODUCIBILITY_PACK_SCHEMA, handle_create_reproducibility_pack  # noqa: E402
 from scientific_figure_studio import CREATE_SCIENTIFIC_FIGURE_SCHEMA, handle_create_scientific_figure  # noqa: E402
 from scientific_paper_compiler import CREATE_SCIENTIFIC_PAPER_SCHEMA, handle_create_scientific_paper  # noqa: E402
@@ -161,6 +162,9 @@ def _install_toolset_and_autocomplete_hooks() -> None:
         import robin.commands as _rcmds
 
         _rcmds.SUBCOMMANDS["/compute"] = ["status", "local", "cloud", "auto", "download"]
+        _rcmds.SUBCOMMANDS["/persistent-swarm"] = [
+            "status", "start", "pause", "resume", "stop", "budget", "key", "probe", "self-play", "gauntlet", "push"
+        ]
     except Exception:
         pass
 
@@ -176,6 +180,7 @@ def _install_toolset_and_autocomplete_hooks() -> None:
                 ("/compute-status", "Show active EnergyIR compute lane, RAM, Wave & Swarm stats", "EnergyIR"),
                 ("/compute-download", "Download verified local EnergyIR IJ model tier (auto | lite | pro)", "EnergyIR"),
                 ("/northstar", "Pin Emmy's infinite-stiffness Band-N North-Star scientific goal", "EnergyIR"),
+                ("/persistent-swarm", "Launch or manage the dormant-by-default Multi-Day Cross-Scale Discovery Swarm", "EnergyIR"),
             ):
                 if item[0] not in existing_names:
                     tui_srv._TUI_EXTRA.append(item)
@@ -350,6 +355,24 @@ def register(ctx: Any) -> None:
             _northstar_cmd,
             description="Pin Emmy's infinite-stiffness Band-N North-Star scientific goal",
             args_hint="<goal statement>",
+        )
+        ctx.register_command(
+            "persistent-swarm",
+            lambda args_str="", **_kw: execute_persistent_swarm_command(args_str),
+            description="Launch or manage the dormant-by-default Multi-Day Cross-Scale Persistent Discovery Swarm",
+            args_hint="[status|start|pause|resume|stop|budget|key|probe|self-play|gauntlet|push]",
+        )
+        ctx.register_command(
+            "persistant-swarm",
+            lambda args_str="", **_kw: execute_persistent_swarm_command(args_str),
+            description="Alias for /persistent-swarm (Multi-Day Cross-Scale Persistent Discovery Swarm)",
+            args_hint="[status|start|pause|resume|stop|budget|key|probe|self-play|gauntlet|push]",
+        )
+        ctx.register_command(
+            "persistent",
+            lambda args_str="", **_kw: execute_persistent_swarm_command(args_str),
+            description="Alias for /persistent-swarm (supports `/persistent swarm ...`)",
+            args_hint="swarm [status|start|pause|resume|stop|budget|key|probe]",
         )
 
     if hasattr(ctx, "register_hook"):

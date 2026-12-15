@@ -98,6 +98,24 @@ def auto_linkify_local_paths(text: str) -> str:
             nonlocal changed
             if m.group(1) is not None:
                 existing_link = m.group(1)
+                raw_local_m = re.match(
+                    r'^\[([^\]]*)\]\((?!https?://|mailto:|#|file://)(?:sandbox:)?([^)\s]+)\)$',
+                    existing_link,
+                )
+                if raw_local_m:
+                    lbl_txt = raw_local_m.group(1)
+                    raw_dest = urllib.parse.unquote(raw_local_m.group(2))
+                    is_abs_local = raw_dest.startswith(("/Users/", "/home/", "/tmp/", "/var/folders/", "/private/var/", "~/")) or bool(re.match(r"^[A-Za-z]:[\\/]", raw_dest))
+                    cand_p = Path(raw_dest).expanduser()
+                    resolved_p = cand_p.resolve() if (is_abs_local and cand_p.exists()) else heal_missing_local_artifact_path(cand_p)
+                    if resolved_p is not None or is_abs_local:
+                        final_p = resolved_p if resolved_p is not None else cand_p
+                        changed = True
+                        if final_p.is_file() and final_p.suffix.lower() in _PREVIEWABLE_SUFFIXES and str(final_p) not in seen_previews:
+                            seen_previews.add(str(final_p))
+                            preview_targets.append(final_p)
+                        return f"[{lbl_txt or final_p.name}]({_to_file_uri(final_p)})"
+
                 fm = re.search(r'^\[([^\]]*)\]\(file://([^)]+)\)$', existing_link)
                 if fm:
                     lbl_txt = fm.group(1)

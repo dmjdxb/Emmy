@@ -1,7 +1,11 @@
 import { useStore } from '@nanostores/react'
 import type { ReactNode } from 'react'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 
+import {
+  $persistentSwarmSnapshot,
+  refreshPersistentSwarmSnapshot
+} from '@/app/agents/persistent-swarm-observatory'
 import type { CommandCenterSection } from '@/app/command-center'
 import { GatewayMenuPanel } from '@/app/shell/gateway-menu-panel'
 import {
@@ -92,6 +96,14 @@ export function useStatusbarItems({
   const updateStatus = useStore($updateStatus)
   const updateApply = useStore($updateApply)
   const desktopVersion = useStore($desktopVersion)
+  const persistentSwarm = useStore($persistentSwarmSnapshot)
+
+  useEffect(() => {
+    if (gatewayState !== 'open') {
+      return
+    }
+    void refreshPersistentSwarmSnapshot()
+  }, [gatewayState])
 
   const contextUsage = useMemo(() => usageContextLabel(currentUsage), [currentUsage])
   const contextBar = useMemo(() => contextBarLabel(currentUsage), [currentUsage])
@@ -265,6 +277,22 @@ export function useStatusbarItems({
         variant: 'action'
       },
       {
+        detail: persistentSwarm?.active_campaign
+          ? `${persistentSwarm.active_campaign.verdict_counts?.PROVED_OR_CERTIFIED ?? 0}/${persistentSwarm.active_campaign.total_nodes} · $${persistentSwarm.architect.budget.daily_spent_usd.toFixed(2)}/$${persistentSwarm.architect.budget.policy.max_usd_per_day.toFixed(2)}`
+          : undefined,
+        hidden: !persistentSwarm || (!persistentSwarm.any_running && !persistentSwarm.any_paused),
+        icon: persistentSwarm?.any_running ? (
+          <Loader2 className="size-3 animate-spin" />
+        ) : (
+          <Zap className="size-3" />
+        ),
+        id: 'persistent-swarm',
+        label: persistentSwarm?.any_paused ? 'Swarm (Paused)' : 'Swarm',
+        onSelect: openAgents,
+        title: 'Open Persistent Discovery Swarm Observatory',
+        variant: 'action'
+      },
+      {
         icon: <Clock className="size-3" />,
         id: 'cron',
         label: 'Cron',
@@ -284,6 +312,7 @@ export function useStatusbarItems({
       inferenceReady,
       inferenceStatus?.reason,
       openAgents,
+      persistentSwarm,
       subagentsRunning,
       toggleCommandCenter
     ]

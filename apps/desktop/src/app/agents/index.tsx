@@ -19,6 +19,7 @@ import {
 } from '@/store/subagents'
 
 import { OverlayView } from '../overlays/overlay-view'
+import { PersistentSwarmObservatory } from './persistent-swarm-observatory'
 
 // Mirrors statusGlyph() in tool-fallback.tsx so subagent rows speak the
 // same visual vocabulary as the chat tool blocks.
@@ -98,6 +99,7 @@ export function AgentsView({ onClose }: AgentsViewProps) {
         <h2 className="text-sm font-semibold text-foreground">{t.agents.title}</h2>
         <p className="text-xs text-muted-foreground/80">{t.agents.subtitle}</p>
       </header>
+      <PersistentSwarmObservatory onCloseOverlay={onClose} />
       <SubagentTree tree={tree} />
     </OverlayView>
   )

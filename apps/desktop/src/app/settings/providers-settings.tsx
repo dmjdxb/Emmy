@@ -17,6 +17,7 @@ import type { EnvVarInfo, OAuthProvider } from '@/types/hermes'
 
 import { ProviderKeyRows } from './credential-key-ui'
 import { SettingsCategoryHeading, useEnvCredentials } from './env-credentials'
+import { FrontierArchitectCard } from './frontier-architect-card'
 import { providerMeta } from './helpers'
 import { LoadingState, SettingsContent } from './primitives'
 
@@ -207,6 +208,7 @@ export function ProvidersSettings({ onViewChange, view }: ProvidersSettingsProps
         ) : (
           <NoProviderKeys />
         )}
+        <FrontierArchitectCard />
       </SettingsContent>
     )
   }

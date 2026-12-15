@@ -2529,6 +2529,30 @@ OPTIONAL_ENV_VARS = {
         "category": "provider",
         "advanced": False,
     },
+    "FRONTIER_ARCHITECT_API_KEY": {
+        "description": "Frontier Architect API key (1% Strategic Brain for /persistent-swarm; auto-detects OpenAI, Anthropic, Gemini, OpenRouter, xAI)",
+        "prompt": "Frontier Architect API key",
+        "url": None,
+        "password": True,
+        "category": "provider",
+        "advanced": True,
+    },
+    "FRONTIER_ARCHITECT_BASE_URL": {
+        "description": "Optional custom base URL for Frontier Architect",
+        "prompt": "Frontier Architect base URL (optional)",
+        "url": None,
+        "password": False,
+        "category": "provider",
+        "advanced": True,
+    },
+    "FRONTIER_ARCHITECT_MODEL_OVERRIDE": {
+        "description": "Optional manual model pin for Frontier Architect (leave empty for automatic newest-flagship Extra-High reasoning)",
+        "prompt": "Frontier Architect model override (optional)",
+        "url": None,
+        "password": False,
+        "category": "provider",
+        "advanced": True,
+    },
     # ── Provider (handled in provider selection, not shown in checklists) ──
     "NOUS_BASE_URL": {
         "description": "EnergyIR base URL override",

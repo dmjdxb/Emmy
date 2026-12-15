@@ -2565,6 +2565,65 @@ async def reveal_env_var(body: EnvVarReveal, request: Request):
     return {"key": body.key, "value": value}
 
 
+def _load_persistent_swarm_backend():
+    import sys as _sys
+
+    _pdir = str(Path(__file__).resolve().parents[1] / "plugins" / "energyir_compute")
+    if _pdir not in _sys.path:
+        _sys.path.insert(0, _pdir)
+    import persistent_swarm_cmd as _pscmd
+
+    return _pscmd
+
+
+@app.get("/api/frontier-architect/status")
+async def api_frontier_architect_status():
+    try:
+        return _load_persistent_swarm_backend().get_frontier_architect_ui_status()
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/api/frontier-architect/configure")
+async def api_frontier_architect_configure(request: Request):
+    try:
+        payload = await request.json()
+        return _load_persistent_swarm_backend().configure_frontier_architect_ui(payload or {})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/api/frontier-architect/probe")
+async def api_frontier_architect_probe():
+    try:
+        return _load_persistent_swarm_backend().probe_frontier_architect_ui(run_live_handshake=True)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/persistent-swarm/status")
+async def api_persistent_swarm_status(campaign_id: str = ""):
+    try:
+        return _load_persistent_swarm_backend().get_persistent_swarm_ui_status(campaign_id=campaign_id)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/api/persistent-swarm/control")
+async def api_persistent_swarm_control(request: Request):
+    try:
+        payload = await request.json()
+        return _load_persistent_swarm_backend().control_persistent_swarm_ui(payload or {})
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
 # Entries omit fields they don't need to override; the catalog builder fills
 # in env_vars from OPTIONAL_ENV_VARS via prefix matching when not specified,
 # and pulls required_env from a plugin's PlatformEntry when available.

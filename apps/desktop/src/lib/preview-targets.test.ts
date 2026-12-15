@@ -1,27 +1,24 @@
 import { describe, expect, it } from 'vitest'
 
-import { extractPreviewTargets, previewTargetFromMarkdownHref, stripPreviewTargets } from './preview-targets'
+import { localFileUrlFromMarkdownHref, rewriteFileUrlsForStreamdown } from './preview-targets'
 
-describe('preview target detection', () => {
-  it('does not infer preview targets from raw paths or URLs', () => {
-    expect(extractPreviewTargets('Preview: http://localhost:5173/')).toEqual([])
-    expect(extractPreviewTargets('Open index.html\n/tmp/demo.html\nhttp://localhost:5173/')).toEqual([])
-  })
+describe('rewriteFileUrlsForStreamdown', () => {
+  it('rewrites raw absolute and sandbox local markdown links so .docx and proof folders are never [blocked]', () => {
+    const md = [
+      'Proof bundle: [quantum_1024_spin/](sandbox:/Users/davidjohnson/Desktop/quantum_1024_spin/)',
+      'Report: [Quantum_Spectral_Gap_Certification_Report.docx](/Users/davidjohnson/Desktop/Quantum_Spectral_Gap_Certification_Report.docx)'
+    ].join('\n')
 
-  it('decodes preview markdown hrefs', () => {
-    expect(previewTargetFromMarkdownHref('#preview/%2Ftmp%2Fdemo.html')).toBe('/tmp/demo.html')
-    expect(previewTargetFromMarkdownHref('#preview:%2Ftmp%2Fdemo.html')).toBe('/tmp/demo.html')
-    expect(previewTargetFromMarkdownHref('#media:%2Ftmp%2Fdemo.mp4')).toBeNull()
-  })
+    const rewritten = rewriteFileUrlsForStreamdown(md)
+    expect(rewritten).toContain('#local-file/')
+    expect(rewritten).not.toContain('](sandbox:')
+    expect(rewritten).not.toContain('](/Users/')
 
-  it('extracts preview targets from already-rendered preview markers', () => {
-    expect(extractPreviewTargets('[Preview: demo.html](#preview:%2Ftmp%2Fdemo.html)')).toEqual(['/tmp/demo.html'])
-  })
-
-  it('strips preview targets from visible assistant text', () => {
-    expect(stripPreviewTargets('ready\n/tmp/mycelium-bunnies.html\nopen it')).toBe(
-      'ready\n/tmp/mycelium-bunnies.html\nopen it'
+    const hrefs = [...rewritten.matchAll(/\]\((#local-file\/[^)]+)\)/g)].map(m => m[1])
+    expect(hrefs).toHaveLength(2)
+    expect(localFileUrlFromMarkdownHref(hrefs[0])).toBe('file:///Users/davidjohnson/Desktop/quantum_1024_spin/')
+    expect(localFileUrlFromMarkdownHref(hrefs[1])).toBe(
+      'file:///Users/davidjohnson/Desktop/Quantum_Spectral_Gap_Certification_Report.docx'
     )
-    expect(stripPreviewTargets('[Preview: demo.html](#preview:%2Ftmp%2Fdemo.html)\nopen it')).toBe('open it')
   })
 })
