@@ -24,6 +24,7 @@ from local_engine_manager import (
     get_compute_status,
     set_compute_mode,
 )
+from decide_tool_and_cmd import ENERGYIR_DECIDE_SCHEMA, energyir_decide_handler
 
 for _dev_p in ("/Users/davidjohnson/code/EnergyIR-edb/src", "/Users/davidjohnson/code/EnergyIR-edb/python"):
     if Path(_dev_p).is_dir() and _dev_p not in sys.path:
@@ -1728,6 +1729,7 @@ FRONTIER_TOOL_SPECS = (
     ("autoformalize_paper_local", AUTOFORMALIZE_PAPER_LOCAL_SCHEMA, autoformalize_paper_local_handler, "📑", "100% local air-gapped free-form LaTeX -> Lean 4.33.1 autoformalizer & multimodal PDF/plot -> PhysLang compiler."),
     ("triad_reproduce_attest", TRIAD_REPRODUCE_ATTEST_SCHEMA, triad_reproduce_attest_handler, "🛡️", "Run air-gapped 7-pillar live nonce reproduction & Ed25519 UF_IMMUTABLE WORM attestation."),
     ("geometric_wave_reason", GEOMETRIC_WAVE_REASON_SCHEMA, geometric_wave_reason_handler, "🔷", "Execute 0-token Geometric-Wave Engine v3 deduction, 150k-var RG, Chi^(3) solitons, 5 10D verticals & Verified 3D (.glb + 600-DPI cutaway)."),
+    ("energyir_decide", ENERGYIR_DECIDE_SCHEMA, energyir_decide_handler, "⚖️", "Execute 0-token System-One Decisions (noul/choice/score/65K-span/ffi_call), UK/USA/UAE/EU legal & Causa-Engine grounding, 10K-crystal sweeps & <1ms prescriptive repair."),
     ("frontier_discover", FRONTIER_DISCOVER_SCHEMA, frontier_discover_handler, "🌌", "Run EnergyIR's 1,000-Agent Triad (PhysIR + MathIR) & Frontier Scientific Discovery Guild."),
     ("emmy_compute_mode", EMMY_COMPUTE_MODE_SCHEMA, emmy_compute_mode_handler, "⚡", "Inspect, download, or toggle Emmy's EnergyIR compute mode (`local` | `cloud` | `auto` | `download`)."),
 )

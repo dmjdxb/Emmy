@@ -23,6 +23,7 @@ for _dev_p in ("/Users/davidjohnson/code/EnergyIR-edb/src", "/Users/davidjohnson
         sys.path.insert(0, _dev_p)
 
 from citation_verifier import VERIFY_CITATIONS_SCHEMA, handle_verify_citations  # noqa: E402
+from decide_tool_and_cmd import execute_decide_slash_command  # noqa: E402
 from document_qa_critic import INSPECT_DOCUMENT_VISUALS_SCHEMA, handle_inspect_document_visuals  # noqa: E402
 from ecore_science_supertools import ECORE_SUPERTOOL_SPECS  # noqa: E402
 from frontier_tools_defs import FRONTIER_TOOL_SPECS, _always_available  # noqa: E402
@@ -151,6 +152,7 @@ def _install_toolset_and_autocomplete_hooks() -> None:
                 "create_reproducibility_pack",
                 "physir_verify",
                 "geometric_wave_reason",
+                "energyir_decide",
                 "lean_interactive_prove",
                 "emmy_compute_mode",
             ):
@@ -165,6 +167,9 @@ def _install_toolset_and_autocomplete_hooks() -> None:
         _rcmds.SUBCOMMANDS["/compute"] = ["status", "local", "cloud", "auto", "download"]
         _rcmds.SUBCOMMANDS["/persistent-swarm"] = [
             "status", "start", "pause", "resume", "stop", "budget", "key", "probe", "self-play", "gauntlet", "push"
+        ]
+        _rcmds.SUBCOMMANDS["/decide"] = [
+            "status", "calibrate", "blind-audit", "prescribe", "super-step", "legal", "essay", "doc"
         ]
     except Exception:
         pass
@@ -182,6 +187,7 @@ def _install_toolset_and_autocomplete_hooks() -> None:
                 ("/compute-download", "Download verified local EnergyIR IJ model tier (auto | lite | pro)", "EnergyIR"),
                 ("/northstar", "Pin Emmy's infinite-stiffness Band-N North-Star scientific goal", "EnergyIR"),
                 ("/persistent-swarm", "Launch or manage the dormant-by-default Multi-Day Cross-Scale Discovery Swarm", "EnergyIR"),
+                ("/decide", "Run EnergyIR Decide 0-token System-One PDF/DOCX, UK/USA/UAE/EU legal, essay & prescriptive repair engine", "EnergyIR"),
             ):
                 if item[0] not in existing_names:
                     tui_srv._TUI_EXTRA.append(item)
@@ -374,6 +380,12 @@ def register(ctx: Any) -> None:
             lambda args_str="", **_kw: execute_persistent_swarm_command(args_str),
             description="Alias for /persistent-swarm (supports `/persistent swarm ...`)",
             args_hint="swarm [status|start|pause|resume|stop|budget|key|probe]",
+        )
+        ctx.register_command(
+            "decide",
+            lambda args_str="", **_kw: execute_decide_slash_command(args_str),
+            description="Execute EnergyIR Decide 0-token System-One PDF/DOCX, UK/USA/UAE/EU legal, essay & auto-repair engine",
+            args_hint="[status|calibrate|blind-audit|prescribe|super-step]",
         )
 
     if hasattr(ctx, "register_hook"):
