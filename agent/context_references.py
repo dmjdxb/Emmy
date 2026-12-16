@@ -155,6 +155,12 @@ async def preprocess_context_references_async(
     warnings: list[str] = []
     blocks: list[str] = []
     injected_tokens = 0
+    stripped = _remove_reference_tokens(message, refs)
+    per_ref_char_budget = (
+        min(_MAX_INLINE_TEXT_CHARS, max(6_000, int((context_length * 0.22 * 3.5) / max(1, len(refs)))))
+        if context_length >= 1_000
+        else _MAX_INLINE_TEXT_CHARS
+    )
 
     for ref in refs:
         warning, block = await _expand_reference(
@@ -162,6 +168,8 @@ async def preprocess_context_references_async(
             cwd_path,
             url_fetcher=url_fetcher,
             allowed_root=allowed_root_path,
+            user_query=stripped,
+            per_ref_char_budget=per_ref_char_budget,
         )
         if warning:
             warnings.append(warning)
@@ -190,7 +198,6 @@ async def preprocess_context_references_async(
             f"@ context injection warning: {injected_tokens} tokens exceeds the 25% soft limit ({soft_limit})."
         )
 
-    stripped = _remove_reference_tokens(message, refs)
     final = stripped
     if warnings:
         final = f"{final}\n\n--- Context Warnings ---\n" + "\n".join(f"- {warning}" for warning in warnings)
@@ -214,10 +221,18 @@ async def _expand_reference(
     *,
     url_fetcher: Callable[[str], str | Awaitable[str]] | None = None,
     allowed_root: Path | None = None,
+    user_query: str = "",
+    per_ref_char_budget: int = 80_000,
 ) -> tuple[str | None, str | None]:
     try:
         if ref.kind in ("file", "line", "image"):
-            return _expand_file_reference(ref, cwd, allowed_root=allowed_root)
+            return _expand_file_reference(
+                ref,
+                cwd,
+                allowed_root=allowed_root,
+                user_query=user_query,
+                per_ref_char_budget=per_ref_char_budget,
+            )
         if ref.kind == "folder":
             return _expand_folder_reference(ref, cwd, allowed_root=allowed_root)
         if ref.kind == "diff":
@@ -240,9 +255,33 @@ async def _expand_reference(
 
 _OFFICE_DOC_EXTS = frozenset({".pdf", ".docx", ".pptx", ".xlsx"})
 _LEGACY_MAC_TEXTUTIL_EXTS = frozenset({".doc", ".rtf", ".odt"})
+_LEGACY_PRESENTATION_DATA_EXTS = frozenset({".ppt", ".xls"})
+_TABULAR_AND_WEB_DECIDE_EXTS = frozenset({".csv", ".tsv", ".html", ".htm", ".xhtml", ".svg"})
 _IMAGE_REF_EXTS = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tiff", ".tif"})
 _ARCHIVE_REF_EXTS = frozenset({".zip", ".tar", ".gz", ".tgz"})
 _MAX_INLINE_TEXT_CHARS = 80_000
+
+
+def _try_decide_chat_digest(
+    path: Path,
+    *,
+    user_query: str = "",
+    max_context_chars: int = 48_000,
+) -> dict | None:
+    """Invoke `EnergyIR Decide` universal zero-token document/vision digest (`0` output tokens, never fails)."""
+    try:
+        from plugins.energyir_compute.decide_tool_and_cmd import run_decide_chat_attachment_digest
+
+        rep = run_decide_chat_attachment_digest(
+            path,
+            user_query=user_query,
+            max_context_chars=max_context_chars,
+        )
+        if isinstance(rep, dict) and rep.get("decide_header_block"):
+            return rep
+    except Exception:
+        pass
+    return None
 
 
 def _extract_ipynb_text(path: Path) -> str:
@@ -295,6 +334,8 @@ def _expand_file_reference(
     cwd: Path,
     *,
     allowed_root: Path | None = None,
+    user_query: str = "",
+    per_ref_char_budget: int = _MAX_INLINE_TEXT_CHARS,
 ) -> tuple[str | None, str | None]:
     path = _resolve_path(cwd, ref.target, allowed_root=allowed_root)
     _ensure_reference_path_allowed(path)
@@ -306,35 +347,62 @@ def _expand_file_reference(
     suffix = path.suffix.lower()
     label = ref.raw
 
-    # 1. Native rich document extraction for PDF, Word (.docx), PowerPoint (.pptx), and Excel (.xlsx)
+    # 1. Native rich document + automatic `EnergyIR Decide` precision decoding for PDF, Word, PowerPoint, and Excel
     if suffix in _OFFICE_DOC_EXTS:
+        decide_rep = _try_decide_chat_digest(path, user_query=user_query, max_context_chars=per_ref_char_budget)
+        extracted = ""
         try:
             from tools.document_tools import ask_document_tool
 
-            extracted = ask_document_tool(str(path))
-            if extracted and not extracted.startswith("ERROR:"):
-                header = f"📄 {label} (Resolved path: `{path}`, {estimate_tokens_rough(extracted)} tokens)\n"
-                return None, header + extracted
-            return f"{ref.raw} (path: {path}): {extracted}", None
-        except Exception as exc:
-            return f"{ref.raw} (path: {path}): document extraction failed ({exc})", None
-
-    # 2. Legacy Word / RTF / OpenDocument (.doc, .rtf, .odt) via macOS `textutil` when available
-    if suffix in _LEGACY_MAC_TEXTUTIL_EXTS:
-        try:
-            proc = subprocess.run(
-                ["textutil", "-convert", "txt", "-stdout", str(path)],
-                capture_output=True,
-                text=True,
-                timeout=20,
-            )
-            if proc.returncode == 0 and proc.stdout.strip():
-                txt_doc = proc.stdout.strip()
-                if len(txt_doc) > _MAX_INLINE_TEXT_CHARS:
-                    txt_doc = txt_doc[:_MAX_INLINE_TEXT_CHARS] + "\n...[truncated]"
-                return None, f"📄 {label} (Resolved path: `{path}`, {estimate_tokens_rough(txt_doc)} tokens)\n{txt_doc}"
+            extracted = ask_document_tool(str(path)) or ""
         except Exception:
-            pass
+            extracted = ""
+
+        # If bloated (would have collapsed to `[OUTLINE` or overflowed budget) or scanned/unreadable in pypdf,
+        # use `EnergyIR Decide`'s full-document scan + causally ablated byte-exact span windows!
+        if decide_rep is not None:
+            is_outline_or_err = (
+                not extracted
+                or extracted.startswith("ERROR:")
+                or "LARGE DOCUMENT — showing section outline" in extracted
+                or "appears to be scanned" in extracted
+                or bool(decide_rep.get("is_bloated_compressed"))
+            )
+            if is_outline_or_err:
+                body = str(decide_rep["combined_context_block"])
+            else:
+                d_hdr = str(decide_rep["decide_header_block"])
+                rem = max(2_000, per_ref_char_budget - len(d_hdr) - 64)
+                body = f"{d_hdr}\n\n{extracted[:rem]}"
+            header = f"📄 {label} (Resolved path: `{path}`, {estimate_tokens_rough(body)} tokens)\n"
+            return None, header + body
+
+        if extracted and not extracted.startswith("ERROR:"):
+            header = f"📄 {label} (Resolved path: `{path}`, {estimate_tokens_rough(extracted)} tokens)\n"
+            return None, header + extracted
+        return f"{ref.raw} (path: {path}): {extracted or 'document extraction failed'}", None
+
+    # 2. Legacy Office & Presentations (.doc, .rtf, .odt, .ppt, .xls) -> `EnergyIR Decide` universal decoder + macOS `textutil`
+    if suffix in (_LEGACY_MAC_TEXTUTIL_EXTS | _LEGACY_PRESENTATION_DATA_EXTS):
+        decide_rep = _try_decide_chat_digest(path, user_query=user_query, max_context_chars=per_ref_char_budget)
+        if decide_rep is not None:
+            body = str(decide_rep["combined_context_block"])
+            return None, f"📄 {label} (Resolved path: `{path}`, {estimate_tokens_rough(body)} tokens)\n{body}"
+        if suffix in _LEGACY_MAC_TEXTUTIL_EXTS:
+            try:
+                proc = subprocess.run(
+                    ["textutil", "-convert", "txt", "-stdout", str(path)],
+                    capture_output=True,
+                    text=True,
+                    timeout=20,
+                )
+                if proc.returncode == 0 and proc.stdout.strip():
+                    txt_doc = proc.stdout.strip()
+                    if len(txt_doc) > per_ref_char_budget:
+                        txt_doc = txt_doc[:per_ref_char_budget] + "\n...[truncated]"
+                    return None, f"📄 {label} (Resolved path: `{path}`, {estimate_tokens_rough(txt_doc)} tokens)\n{txt_doc}"
+            except Exception:
+                pass
 
     # 3. Jupyter Notebooks (.ipynb)
     if suffix == ".ipynb":
@@ -344,18 +412,40 @@ def _expand_file_reference(
         except Exception as exc:
             return f"{ref.raw} (path: {path}): notebook parse failed ({exc})", None
 
-    # 4. Images referenced via @file: (OCR + visual inspection via local/auxiliary vision)
+    # 4. Images & Multi-Frame Animated GIFs referenced via @file:/@image: -> `EnergyIR Decide` + Cross-Platform OCR/Vision
     if suffix in _IMAGE_REF_EXTS:
+        decide_rep = _try_decide_chat_digest(path, user_query=user_query, max_context_chars=per_ref_char_budget)
+        vtxt = ""
         try:
             from plugins.energyir_compute.local_vision_helper import inspect_image_locally
 
-            vres = inspect_image_locally(path, question="Extract all visible text and describe the image.")
+            vres = inspect_image_locally(path, question=user_query or "Extract all visible text and describe the image.")
             if vres.get("success") and vres.get("analysis"):
                 vtxt = str(vres["analysis"])
-                return None, f"🖼️ {label} (Resolved path: `{path}`)\n{vtxt}"
         except Exception:
-            pass
+            vtxt = ""
+        if decide_rep is not None:
+            combined_img = str(decide_rep["combined_context_block"])
+            if vtxt:
+                rem_v = max(1_000, per_ref_char_budget - len(combined_img) - 64)
+                combined_img = f"{combined_img}\n\n[Local Vision Telemetry]\n{vtxt[:rem_v]}"
+            return None, f"🖼️ {label} (Resolved path: `{path}`, {estimate_tokens_rough(combined_img)} tokens)\n{combined_img}"
+        if vtxt:
+            return None, f"🖼️ {label} (Resolved path: `{path}`)\n{vtxt}"
         return None, f"🖼️ {label} (Image file at `{path}` — call `vision_analyze(image_url=\"{path}\")` to inspect)."
+
+    # 5. Tabular Datasets & Rich Web/HTML Markup (.csv, .tsv, .html, .htm, .xhtml, .svg) -> `EnergyIR Decide` + Adaptive Inline
+    if suffix in _TABULAR_AND_WEB_DECIDE_EXTS and ref.line_start is None:
+        decide_rep = _try_decide_chat_digest(path, user_query=user_query, max_context_chars=per_ref_char_budget)
+        if decide_rep is not None:
+            raw_b = path.read_bytes()
+            if suffix in {".csv", ".tsv"} and len(raw_b) <= min(16_000, per_ref_char_budget // 2):
+                raw_s = raw_b.decode("utf-16" if raw_b.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8", errors="replace")
+                lang = _code_fence_language(path)
+                body = f"{decide_rep['decide_header_block']}\n\n```{lang}\n{raw_s}\n```"
+            else:
+                body = str(decide_rep["combined_context_block"])
+            return None, f"📄 {label} (Resolved path: `{path}`, {estimate_tokens_rough(body)} tokens)\n{body}"
 
     # 5. Archives (.zip, .tar.gz, .tgz)
     if suffix in _ARCHIVE_REF_EXTS or path.name.lower().endswith(".tar.gz"):

@@ -101,12 +101,28 @@ ENERGYIR_DECIDE_SCHEMA: Dict[str, Any] = {
 
 
 def _save_decide_receipt(mode: str, payload: Dict[str, Any], *, record_for_turn: bool = True) -> Path:
-    """Persist an inspectable `.json` decision receipt and register it with Emmy's path linker."""
-    rdir = Path.home() / "Documents" / "Emmy_Artifacts" / "decide_receipts"
-    rdir.mkdir(parents=True, exist_ok=True)
+    """Persist an inspectable `.json` decision receipt with macOS TCC / sandbox fallback."""
+    import tempfile
+
     slug = re.sub(r"[^A-Za-z0-9_]+", "_", mode or "decide").strip("_") or "decide"
-    rpath = rdir / f"decide_{slug}_{int(time.time() * 1000)}.json"
-    rpath.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+    fname = f"decide_{slug}_{int(time.time() * 1000)}.json"
+    body_txt = json.dumps(payload, indent=2, ensure_ascii=False)
+    rpath: Path | None = None
+    for cand_dir in (
+        Path.home() / "Documents" / "Emmy_Artifacts" / "decide_receipts",
+        Path.home() / ".energyir" / "decide_receipts",
+        Path(tempfile.gettempdir()) / "energyir_decide_receipts",
+    ):
+        try:
+            cand_dir.mkdir(parents=True, exist_ok=True)
+            cand_p = cand_dir / fname
+            cand_p.write_text(body_txt, encoding="utf-8")
+            rpath = cand_p
+            break
+        except Exception:
+            continue
+    if rpath is None:
+        rpath = Path(fname)
     if record_for_turn:
         try:
             from path_linker import record_created_artifact

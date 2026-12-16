@@ -723,13 +723,33 @@ def read_file_tool(path: str, offset: int = 1, limit: int = 500, task_id: str = 
         # `.xlsx`, or `.ipynb` paths instead of `ask_document`. Extract them
         # directly rather than failing with a binary-file error.
         _ext_low = _resolved.suffix.lower()
-        if _ext_low in {".pdf", ".docx", ".pptx", ".xlsx", ".doc", ".ppt", ".xls"} and _resolved.is_file():
-            from tools.document_tools import ask_document_tool
+        if _ext_low in {".pdf", ".docx", ".pptx", ".xlsx", ".doc", ".ppt", ".xls", ".rtf", ".odt"} and _resolved.is_file():
+            doc_out = ""
+            if _ext_low in {".pdf", ".docx", ".pptx", ".xlsx"}:
+                from tools.document_tools import ask_document_tool
 
-            doc_out = ask_document_tool(str(_resolved), task_id=task_id)
+                doc_out = ask_document_tool(str(_resolved), task_id=task_id) or ""
+            if not doc_out or doc_out.startswith("ERROR:") or "appears to be scanned" in doc_out or "LARGE DOCUMENT" in doc_out:
+                try:
+                    from plugins.energyir_compute.decide_tool_and_cmd import run_decide_chat_attachment_digest
+
+                    drep = run_decide_chat_attachment_digest(_resolved, max_context_chars=64_000)
+                    if isinstance(drep, dict) and drep.get("combined_context_block"):
+                        return json.dumps({"path": str(_resolved), "content": str(drep["combined_context_block"])}, ensure_ascii=False)
+                except Exception:
+                    pass
             if doc_out.startswith("ERROR:"):
                 return json.dumps({"error": doc_out})
             return json.dumps({"path": str(_resolved), "content": doc_out}, ensure_ascii=False)
+        if _ext_low in {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tiff", ".tif"} and _resolved.is_file():
+            try:
+                from plugins.energyir_compute.decide_tool_and_cmd import run_decide_chat_attachment_digest
+
+                drep = run_decide_chat_attachment_digest(_resolved, max_context_chars=32_000)
+                if isinstance(drep, dict) and drep.get("combined_context_block"):
+                    return json.dumps({"path": str(_resolved), "content": str(drep["combined_context_block"])}, ensure_ascii=False)
+            except Exception:
+                pass
         if _ext_low == ".ipynb" and _resolved.is_file():
             from agent.context_references import _extract_ipynb_text
 

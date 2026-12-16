@@ -2768,7 +2768,7 @@ def _resolve_checkpoint_hash(mgr, cwd: str, ref: str) -> str:
 
 
 def _enrich_with_attached_images(user_text: str, image_paths: list[str]) -> str:
-    """Pre-analyze attached images via vision and prepend descriptions to user text."""
+    """Pre-analyze attached images via `EnergyIR Decide` zero-token OCR/visual digest + vision fallback."""
     import asyncio, json as _json
     from tools.vision_tools import vision_analyze_tool
 
@@ -2784,18 +2784,41 @@ def _enrich_with_attached_images(user_text: str, image_paths: list[str]) -> str:
         if not p.exists():
             continue
         hint = f"[You can examine it with vision_analyze using image_url: {p}]"
+        decide_txt = ""
+        try:
+            from plugins.energyir_compute.decide_tool_and_cmd import run_decide_chat_attachment_digest
+
+            drep = run_decide_chat_attachment_digest(p, user_query=user_text or prompt, max_context_chars=16_000)
+            if isinstance(drep, dict) and drep.get("combined_context_block"):
+                decide_txt = str(drep["combined_context_block"])
+        except Exception:
+            decide_txt = ""
+
+        desc = None
         try:
             r = _json.loads(
                 asyncio.run(vision_analyze_tool(image_url=str(p), user_prompt=prompt))
             )
             desc = r.get("analysis", "") if r.get("success") else None
-            parts.append(
-                f"[The user attached an image:\n{desc}]\n{hint}"
-                if desc
-                else f"[The user attached an image but analysis failed.]\n{hint}"
-            )
         except Exception:
-            parts.append(f"[The user attached an image but analysis failed.]\n{hint}")
+            desc = None
+
+        if not desc:
+            try:
+                from plugins.energyir_compute.local_vision_helper import inspect_image_locally
+
+                vres = inspect_image_locally(p, question=user_text or prompt)
+                if vres.get("success") and vres.get("analysis"):
+                    desc = str(vres["analysis"])
+            except Exception:
+                desc = None
+
+        combined_blocks = [b for b in (decide_txt, desc) if b]
+        if combined_blocks:
+            joined_b = "\n\n".join(combined_blocks)
+            parts.append(f"[The user attached an image (`{p}`):\n{joined_b}]\n{hint}")
+        else:
+            parts.append(f"[The user attached an image (`{p}`).]\n{hint}")
 
     text = user_text or ""
     prefix = "\n\n".join(parts)

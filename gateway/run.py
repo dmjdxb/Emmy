@@ -8774,11 +8774,21 @@ class GatewayRunner:
                     api_key=_msg_runtime.get("api_key") or "",
                     config_context_length=_msg_config_ctx,
                 )
+                _plat_str = (
+                    source.platform.value
+                    if hasattr(source.platform, "value")
+                    else str(source.platform or "")
+                ).strip().lower()
+                _allowed_root: Any = (
+                    "*"
+                    if _plat_str in {"local", "cli", "tui", "desktop", "robin", "api", "api_server"}
+                    else _msg_cwd
+                )
                 _ctx_result = await preprocess_context_references_async(
                     message_text,
                     cwd=_msg_cwd,
                     context_length=_msg_ctx_len,
-                    allowed_root=_msg_cwd,
+                    allowed_root=_allowed_root,
                 )
                 if _ctx_result.blocked:
                     _adapter = self.adapters.get(source.platform)
