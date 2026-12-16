@@ -1,7 +1,7 @@
 name: energyir_compute
-version: 1.2.53
+version: 1.2.54
 kind: backend
-description: "All-inclusive EnergyIR MTW + IJ Local/Cloud Compute Router, 1-Click Local Model Manager, EnergyIR Wave North-Star Pin, Geometric-Wave v3 Engine, 1,000-Agent Frontier Discovery Swarm, and Clickable File/Preview Linker."
+description: "All-inclusive EnergyIR MTW + IJ Local/Cloud Compute Router, 1-Click Local Model Manager, EnergyIR Wave North-Star Pin, Geometric-Wave v3 Engine, EnergyIR Decide System-One Engine, 1,000-Agent Frontier Discovery Swarm, and Universal Clickable File/Preview Linker."
 author: "EnergyIR"
 hooks:
   - transform_llm_output

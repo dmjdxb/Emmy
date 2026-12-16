@@ -19,6 +19,11 @@ import {
   PrettyLink,
   revealLocalFile
 } from '@/lib/external-link'
+import {
+  isInlineInspectableFileUrl,
+  normalizeOrLocalPreviewTarget,
+  shouldPreferInAppInspector
+} from '@/lib/local-preview'
 import { createMemoizedMathPlugin } from '@/lib/katex-memo'
 import { preprocessMarkdown } from '@/lib/markdown-preprocess'
 import {
@@ -30,11 +35,15 @@ import {
   mediaStreamUrl
 } from '@/lib/media'
 import {
+  encodeLocalFileHref,
   isLikelyLocalDirectoryUrl,
   localFileUrlFromMarkdownHref,
+  previewName,
   previewTargetFromMarkdownHref
 } from '@/lib/preview-targets'
 import { cn } from '@/lib/utils'
+import { setCurrentSessionPreviewTarget } from '@/store/preview'
+import { $currentCwd } from '@/store/session'
 
 // Math rendering plugin (KaTeX). Configured once at module scope — the
 // plugin is stateless beyond its internal cache so re-creating per-render
@@ -178,6 +187,41 @@ function childrenToText(children: unknown): string {
   return ''
 }
 
+async function openInAppInspector(localFileUrl: string): Promise<void> {
+  try {
+    const cwd = $currentCwd.get() || undefined
+    const preview = await normalizeOrLocalPreviewTarget(localFileUrl, cwd)
+
+    if (preview) {
+      setCurrentSessionPreviewTarget(preview, 'explicit-link', localFileUrl)
+
+      return
+    }
+  } catch {
+    // Fall back to OS handler if preview target cannot be loaded
+  }
+
+  openExternalLink(localFileUrl)
+}
+
+function MarkdownInlineCode({ children, className, ...props }: ComponentProps<'code'>) {
+  const isBlockCode = Boolean(className && /\blanguage-/i.test(className))
+
+  if (!isBlockCode) {
+    const raw = childrenToText(children)
+
+    if (/^file:\/\/\/[^\s`<>]+$/i.test(raw)) {
+      return <MarkdownLink href={encodeLocalFileHref(raw)}>{previewName(raw)}</MarkdownLink>
+    }
+  }
+
+  return (
+    <code className={className} {...props}>
+      {children}
+    </code>
+  )
+}
+
 function MarkdownLink({ children, className, href, ...props }: ComponentProps<'a'>) {
   const localFileUrl = localFileUrlFromMarkdownHref(href)
   const effectiveHref = localFileUrl ?? href
@@ -196,6 +240,8 @@ function MarkdownLink({ children, className, href, ...props }: ComponentProps<'a
   if (localFileUrl) {
     const labelText = childrenToText(children)
     const isDir = isLikelyLocalDirectoryUrl(localFileUrl, labelText)
+    const inspectable = !isDir && isInlineInspectableFileUrl(localFileUrl)
+    const preferInspector = !isDir && shouldPreferInAppInspector(localFileUrl)
 
     return (
       <span className="inline-flex flex-wrap items-center gap-1.5 align-baseline">
@@ -210,6 +256,8 @@ function MarkdownLink({ children, className, href, ...props }: ComponentProps<'a
             event.stopPropagation()
             if (isDir) {
               revealLocalFile(localFileUrl)
+            } else if (preferInspector) {
+              void openInAppInspector(localFileUrl)
             } else {
               openExternalLink(localFileUrl)
             }
@@ -220,6 +268,20 @@ function MarkdownLink({ children, className, href, ...props }: ComponentProps<'a
         </a>
         {!isDir && (
           <>
+            {inspectable && (
+              <button
+                className="inline-flex cursor-pointer items-center rounded border border-border/70 bg-muted/45 px-1.5 py-0.5 text-[0.7rem] font-medium leading-none text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                onClick={event => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  void openInAppInspector(localFileUrl)
+                }}
+                title="Inspect inside Emmy"
+                type="button"
+              >
+                Inspect
+              </button>
+            )}
             <button
               className="inline-flex cursor-pointer items-center rounded border border-border/70 bg-muted/45 px-1.5 py-0.5 text-[0.7rem] font-medium leading-none text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               onClick={event => {
@@ -380,6 +442,7 @@ function MarkdownTextSurface({ containerClassName, containerProps }: MarkdownTex
           <p className={cn('my-1 wrap-anywhere leading-(--dt-line-height)', className)} {...props} />
         ),
         a: MarkdownLink,
+        code: MarkdownInlineCode,
         hr: ({ className, ...props }: ComponentProps<'hr'>) => (
           <hr className={cn('border-border', className)} {...props} />
         ),

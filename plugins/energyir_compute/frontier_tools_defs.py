@@ -1463,7 +1463,16 @@ def mathir_sparse_sos_2rdm_handler(args: dict[str, Any], **_kw: Any) -> str:
         "    print(json.dumps({'verified': 'proved' if r.sdsc_verify_accepted else 'assumed', 'passed': r.sdsc_verify_accepted, 'energy_lower': str(r.certified_energy_lower), 'energy_upper': str(r.certified_energy_upper), 'exact_ref': r.exact_reference_energy, 'summary': f'[2-RDM HUBBARD 2D] Certified U/t={u_val} ground energy in [{float(r.certified_energy_lower):.4f}, {float(r.certified_energy_upper):.4f}].'}))\n"
     )
     try:
-        return json.dumps(_run_physir_ext_json(code, dict(args), prefer_mathir_venv=True))
+        res_obj = _run_physir_ext_json(code, dict(args), prefer_mathir_venv=True)
+        if isinstance(res_obj, dict):
+            cert_dir = Path.home() / ".energyir" / "mathir_certificates"
+            cert_dir.mkdir(parents=True, exist_ok=True)
+            mode_slug = re.sub(r"[^A-Za-z0-9_]+", "_", str(args.get("mode") or "sparse_sos_1200")).strip("_") or "cert"
+            cert_path = cert_dir / f"mathir_{mode_slug}_{int(time.time() * 1000)}.cert.v1.json"
+            cert_payload = {"tool": "mathir_sparse_sos_2rdm", "request": dict(args), "result": dict(res_obj)}
+            cert_path.write_text(json.dumps(cert_payload, indent=2), encoding="utf-8")
+            res_obj["certificate_path"] = str(cert_path)
+        return json.dumps(res_obj)
     except Exception as exc:
         return json.dumps({"verified": "assumed", "error": f"{type(exc).__name__}: {exc}"})
 
@@ -1699,8 +1708,7 @@ def geometric_wave_reason_handler(args: dict[str, Any], **_kw: Any) -> str:
             for k_p, lbl_p in (("png_path", "600-DPI 3D H^1 Cutaway PNG"), ("glb_path", "Khronos 3D .glb"), ("vgb_path", "Verified .vgb Scene")):
                 raw_fp = str(v3d.get(k_p) or "").strip()
                 if raw_fp and Path(raw_fp).is_file():
-                    if k_p in ("png_path", "glb_path"):
-                        record_created_artifact(Path(raw_fp))
+                    record_created_artifact(Path(raw_fp))
                     link_parts.append(f"{lbl_p}: {raw_fp}")
             if link_parts:
                 out["clickable_links"] = auto_linkify_local_paths(" | ".join(link_parts))

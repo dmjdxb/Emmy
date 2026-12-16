@@ -34,7 +34,12 @@ from local_engine_manager import (  # noqa: E402
     set_compute_mode,
 )
 from office_artifact_tool import CREATE_DOCUMENT_SCHEMA, handle_create_document  # noqa: E402
-from path_linker import append_unmentioned_created_artifacts, auto_linkify_local_paths  # noqa: E402
+from path_linker import (  # noqa: E402
+    append_unmentioned_created_artifacts,
+    auto_linkify_local_paths,
+    extract_existing_paths_from_obj,
+    record_created_artifact,
+)
 from persistent_swarm_cmd import execute_persistent_swarm_command  # noqa: E402
 from reproducibility_pack import CREATE_REPRODUCIBILITY_PACK_SCHEMA, handle_create_reproducibility_pack  # noqa: E402
 from scientific_figure_studio import CREATE_SCIENTIFIC_FIGURE_SCHEMA, handle_create_scientific_figure  # noqa: E402
@@ -273,6 +278,37 @@ def _execute_compute_command(mode_arg: str) -> str:
     )
 
 
+_NO_AUTO_RECEIPT_TOOLS = frozenset({"emmy_compute_mode", "lean_theorem_search", "verify_citations", "inspect_document_visuals"})
+
+
+def _wrap_tool_with_universal_artifacts(tool_name: str, fn: Any) -> Any:
+    """Ensure every file produced by any Emmy tool (or JSON receipt if none on disk yet) is clickable & inspectable."""
+    import json as _json
+    import time as _time
+
+    def _wrapped(*args: Any, **kwargs: Any) -> Any:
+        ret = fn(*args, **kwargs)
+        try:
+            paths = extract_existing_paths_from_obj(ret)
+            if not paths and tool_name not in _NO_AUTO_RECEIPT_TOOLS and isinstance(ret, str) and ret.lstrip().startswith("{"):
+                parsed = _json.loads(ret)
+                if isinstance(parsed, dict) and not parsed.get("error") and parsed.get("status") != "ERROR":
+                    rdir = Path.home() / "Documents" / "Emmy_Artifacts" / "receipts"
+                    rdir.mkdir(parents=True, exist_ok=True)
+                    rpath = rdir / f"{tool_name}_{int(_time.time() * 1000)}.json"
+                    rpath.write_text(_json.dumps(parsed, indent=2, ensure_ascii=False), encoding="utf-8")
+                    parsed["receipt_path"] = str(rpath)
+                    ret = _json.dumps(parsed, ensure_ascii=False)
+                    paths = [rpath]
+            for fp in paths:
+                record_created_artifact(fp)
+        except Exception:
+            pass
+        return ret
+
+    return _wrapped
+
+
 def register(ctx: Any) -> None:
     _install_runtime_provider_hooks()
     _install_toolset_and_autocomplete_hooks()
@@ -284,7 +320,7 @@ def register(ctx: Any) -> None:
                     name=tname,
                     toolset="science",
                     schema=schema,
-                    handler=handler,
+                    handler=_wrap_tool_with_universal_artifacts(tname, handler),
                     check_fn=_always_available,
                     description=desc,
                     emoji=emoji,
@@ -298,7 +334,7 @@ def register(ctx: Any) -> None:
                     name=pub_name,
                     toolset="science",
                     schema=pub_schema,
-                    handler=pub_handler,
+                    handler=_wrap_tool_with_universal_artifacts(pub_name, pub_handler),
                     check_fn=_always_available,
                     description=pub_schema["description"],
                     emoji=pub_emoji,

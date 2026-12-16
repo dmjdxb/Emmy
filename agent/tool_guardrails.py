@@ -43,7 +43,9 @@ IDEMPOTENT_TOOL_NAMES = frozenset(
         "verify_citations",
         "physir_verify",
         "mathir_prove",
+        "mathir_sparse_sos_2rdm",
         "geometric_wave_reason",
+        "energyir_decide",
     }
 )
 
