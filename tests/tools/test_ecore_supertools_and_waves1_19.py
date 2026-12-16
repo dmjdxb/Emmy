@@ -42,6 +42,7 @@ def test_toolset_and_plugin_registration() -> None:
         "mathir_sparse_sos_2rdm",
         "autoformalize_paper_local",
         "triad_reproduce_attest",
+        "geometric_wave_reason",
         "lean_interactive_prove",
         "pslq_symbolic_discover",
         "sat_combinatorial_solve",
@@ -58,6 +59,7 @@ def test_toolset_and_plugin_registration() -> None:
     }
     eager_never_defer = {
         "physir_verify",
+        "geometric_wave_reason",
         "lean_interactive_prove",
         "emmy_compute_mode",
         "create_document",

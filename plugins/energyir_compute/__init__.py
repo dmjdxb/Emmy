@@ -150,6 +150,7 @@ def _install_toolset_and_autocomplete_hooks() -> None:
                 "verify_citations",
                 "create_reproducibility_pack",
                 "physir_verify",
+                "geometric_wave_reason",
                 "lean_interactive_prove",
                 "emmy_compute_mode",
             ):

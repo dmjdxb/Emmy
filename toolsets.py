@@ -153,7 +153,7 @@ _TOOL_SEARCH_NEVER_DEFER = [
     # Core EnergyIR formal verification & compute mode (kept eager; the 16 heavier specialized
     # multiscale/CFD/SOS/EDA/combinatorial schemas stay enabled in _HERMES_CORE_TOOLS and surface
     # on demand via tool_search so everyday chat/document turns save ~2,300 prompt tokens).
-    "physir_verify", "lean_interactive_prove", "emmy_compute_mode",
+    "physir_verify", "geometric_wave_reason", "lean_interactive_prove", "emmy_compute_mode",
     # NOTE: stats_test, literature_search and cite_check are intentionally NOT here.
     # They are occasional (a given turn rarely does a hypothesis test or a citation),
     # and each carries a chunky schema (~900 tok combined). They stay enabled in
@@ -488,8 +488,8 @@ TOOLSETS = {
             "session_search",
             # Code execution + delegation
             "execute_code", "delegate_task",
-            # Cronjob & cross-channel messaging (WhatsApp / Slack / Telegram delivery from Desktop Chat)
-            "cronjob", "send_message",
+            # Cronjob, cross-channel messaging & Geometric-Wave v3
+            "cronjob", "send_message", "geometric_wave_reason",
             # Home Assistant smart home control (gated on HASS_TOKEN via check_fn)
             "ha_list_entities", "ha_get_state", "ha_list_services", "ha_call_service",
 

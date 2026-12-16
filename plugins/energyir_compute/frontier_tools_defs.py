@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import re
 import shutil
@@ -1543,10 +1544,18 @@ def triad_reproduce_attest_handler(args: dict[str, Any], **_kw: Any) -> str:
 GEOMETRIC_WAVE_REASON_SCHEMA = {
     "name": "geometric_wave_reason",
     "description": (
-        "Execute zero-token / ultra-low-Joule multi-step deduction, 100,000+-var multi-scale RG zoom, "
-        "Chi^(3) soliton/Box-Ball dynamics, LaxZonotope8 noisy cliff-splitting, zero-axiom H^1 .spin hot-patching, "
-        "all 5 10D Port-Hamiltonian industry verticals, Verified 3D (.vgb -> .glb + 600-DPI H^1 cutaway PNG), "
-        "and Reverse 3D Spatial SAT clash resolution via EnergyIR Geometric-Wave Engine v3."
+        "Execute zero-token (`0` <think> tokens, `0` DRAM bloat, `< 1 ms` in 48 MB SLC) multi-step geometric & physical "
+        "deduction via EnergyIR Geometric-Wave Engine v3 (`EnergyIR MM v3 + Wave v3`). Supports:\n"
+        "- 150,000+-variable multi-scale Eisenstein RG fault zoom (`rg_multiscale_zoom`)\n"
+        "- Chi^(3) Ablowitz-Ladik soliton & Takahashi-Satsuma tropical Box-Ball dynamics (`chi3_soliton_boxball`)\n"
+        "- LaxZonotope8 noisy sensor bifurcation cliff-splitting (`zonotope_riemann_split`)\n"
+        "- Zero-axiom H^1 Smith-Normal-Form `.spin` law autocompilation (`autocompile_h1_law`)\n"
+        "- All 5 Universal 10D Port-Hamiltonian industry verticals (`mode='port_hamiltonian_vertical'`, with "
+        "`params.vertical` in ['materials_wyckoff_retrosynthesis', 'biomechanics_plucker_6d', "
+        "'silicon_rtl_cdc_pdn_droop', 'systems_biology_homeostasis', 'robotics_se3_causal_control'])\n"
+        "- Verified 3D Spatial Pipeline (`render_3d=True`: emits `.vgb.json` + `<64 KB` Khronos `.glb` + 600-DPI "
+        "analytic H^1 cutaway `.png` with bijective `uint32` `pick_id` pixel provenance & Proof-Carrying Caption Critic)\n"
+        "- Reverse 3D Spatial SAT collision & keep-out clash resolution (`reverse_spatial_sat`)."
     ),
     "parameters": {
         "type": "object",
@@ -1567,51 +1576,115 @@ GEOMETRIC_WAVE_REASON_SCHEMA = {
                     "port_hamiltonian_vertical",
                     "reverse_spatial_sat",
                 ],
-                "description": "Geometric-wave v3 operator or domain vertical to execute in 48 MB SLC.",
+                "description": "Geometric-Wave Engine v3 operator or 10D Port-Hamiltonian vertical to execute.",
             },
             "params": {
                 "type": "object",
-                "description": "Mode-specific parameters (e.g. vertical, render_3d, coboundary_A/defect_b, swept_boxes_q14).",
+                "description": (
+                    "Mode-specific parameters. For `mode='port_hamiltonian_vertical'`, pass "
+                    "`{'vertical': 'materials_wyckoff_retrosynthesis'|'biomechanics_plucker_6d'|"
+                    "'silicon_rtl_cdc_pdn_droop'|'systems_biology_homeostasis'|'robotics_se3_causal_control'}` "
+                    "(short aliases 'materials', 'biomechanics', 'silicon', 'systems_biology', 'robotics' also work)."
+                ),
             },
             "render_3d": {
                 "type": "boolean",
-                "description": "When true, emit verified .vgb + <64KB .glb + 600-DPI H^1 cutaway PNG + uint32 pixel provenance.",
+                "description": "When true, compile & render verified `.vgb.json` + `<64 KB .glb` + 600-DPI H^1 cutaway `.png` with clickable links.",
             },
         },
-        "required": ["mode", "params"],
+        "required": ["mode"],
     },
 }
 
 
+def _default_verified_3d_out_dir(sub_name: str) -> Optional[str]:
+    slug = re.sub(r"[^A-Za-z0-9_.-]+", "_", (sub_name or "scene").strip()).strip("_") or "scene"
+    for base in (
+        Path.home() / "Documents" / "Emmy_Artifacts" / "verified_3d" / slug,
+        Path(os.environ.get("HERMES_HOME") or (Path.home() / ".emmy")) / "artifacts" / "verified_3d" / slug,
+    ):
+        try:
+            base.mkdir(parents=True, exist_ok=True)
+            probe = base / ".write_probe"
+            probe.write_text("ok", encoding="utf-8")
+            probe.unlink(missing_ok=True)
+            return str(base)
+        except OSError:
+            continue
+    return None
+
+
 def geometric_wave_reason_handler(args: dict[str, Any], **_kw: Any) -> str:
+    home_code = Path.home() / "code"
     for _p in (
+        os.environ.get("ENERGYIR_EDB_PYTHON", "").strip(),
+        str(home_code / "EnergyIR-edb" / "python"),
+        str(home_code / "EnergyIR-edb" / "src"),
+        str(home_code / "energyir-wave"),
+        str(home_code / "MathIR" / "python"),
+        str(home_code / "PhysIR" / "src"),
         "/Users/davidjohnson/code/EnergyIR-edb/python",
+        "/Users/davidjohnson/code/EnergyIR-edb/src",
+        "/Users/davidjohnson/code/energyir-wave",
         "/Users/davidjohnson/code/MathIR/python",
         "/Users/davidjohnson/code/PhysIR/src",
         str(Path(__file__).resolve().parent),
     ):
-        if Path(_p).is_dir() and _p not in sys.path:
+        if _p and Path(_p).is_dir() and _p not in sys.path:
             sys.path.insert(0, _p)
     try:
         from dataclasses import asdict
-        from energy.products.energyir_ij.geometric_wave_engine import GeometricWaveReasoningEngine
 
+        mode_str = str(args.get("mode") or "port_hamiltonian_vertical").strip()
         call_params = dict(args.get("params") or {})
+        if mode_str == "port_hamiltonian_vertical" and not call_params.get("vertical"):
+            call_params["vertical"] = str(args.get("vertical") or "silicon_rtl_cdc_pdn_droop")
         if bool(args.get("render_3d", False)):
             call_params["render_3d"] = True
+        if bool(call_params.get("render_3d", False)) and not call_params.get("out_dir"):
+            def_dir = _default_verified_3d_out_dir(str(call_params.get("vertical") or mode_str))
+            if def_dir:
+                call_params["out_dir"] = def_dir
 
-        eng = GeometricWaveReasoningEngine(capacity_cells=512)
-        rec = eng.reason(str(args["mode"]), call_params)
-        out = asdict(rec)
-        out["verified"] = "proved" if rec.verified else "assumed"
-        out["passed"] = bool(rec.verified)
+        out: Optional[Dict[str, Any]] = None
+        # Tier A: Direct compiled C11/NEON GeometricWaveReasoningEngine
+        try:
+            from energy.products.energyir_ij.geometric_wave_engine import GeometricWaveReasoningEngine
 
-        # If a Verified 3D payload was rendered, run Emmy's Proof-Carrying 3D Visual Critic automatically!
+            eng = GeometricWaveReasoningEngine(capacity_cells=512)
+            rec = eng.reason(mode_str, call_params)
+            out = asdict(rec)
+            out["verified"] = "proved" if rec.verified else "assumed"
+            out["passed"] = bool(rec.verified)
+            out["backend"] = "c11_neon_ii91_v3"
+        except ImportError:
+            # Tier B: Resident local/cloud EnergyIR stack HTTP endpoint (`/v1/geometric_wave_reason`)
+            try:
+                req = urllib.request.Request(
+                    "http://127.0.0.1:8765/v1/geometric_wave_reason",
+                    data=json.dumps({"mode": mode_str, "params": call_params}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=15.0) as resp:
+                    if resp.status == 200:
+                        out = json.loads(resp.read().decode("utf-8"))
+            except Exception:
+                out = None
+            # Tier C: Self-contained standalone NumPy + Pillow Geometric-Wave v3 engine (customer installers)
+            if out is None:
+                from geometric_wave_standalone import run_standalone_geometric_wave_reason
+
+                out = run_standalone_geometric_wave_reason(mode_str, call_params)
+                out["backend"] = "standalone_numpy_ii91_v3"
+
+        # If a Verified 3D payload was rendered, run Emmy's Proof-Carrying 3D Visual Critic & register 1-click file:// links!
         v3d = (out.get("result_payload") or {}).get("verified_3d")
         if isinstance(v3d, dict):
+            from path_linker import auto_linkify_local_paths, record_created_artifact
             from visual_layout_auditor import audit_verified_3d_render_and_captions
 
-            captions = list(call_params.get("caption_sentences") or [f"Verified 3D cutaway exposing II91Cell #100 defect."])
+            captions = list(call_params.get("caption_sentences") or ["Verified 3D cutaway exposing II91Cell #100 defect."])
             critic_rep = audit_verified_3d_render_and_captions(
                 v3d,
                 caption_sentences=captions,
@@ -1621,10 +1694,20 @@ def geometric_wave_reason_handler(args: dict[str, Any], **_kw: Any) -> str:
             if not critic_rep["passed"]:
                 out["passed"] = False
 
+            link_parts: List[str] = []
+            for k_p, lbl_p in (("png_path", "600-DPI 3D H^1 Cutaway PNG"), ("glb_path", "Khronos 3D .glb"), ("vgb_path", "Verified .vgb Scene")):
+                raw_fp = str(v3d.get(k_p) or "").strip()
+                if raw_fp and Path(raw_fp).is_file():
+                    if k_p in ("png_path", "glb_path"):
+                        record_created_artifact(Path(raw_fp))
+                    link_parts.append(f"{lbl_p}: {raw_fp}")
+            if link_parts:
+                out["clickable_links"] = auto_linkify_local_paths(" | ".join(link_parts))
+
         out["summary"] = (
-            f"[GEOMETRIC-WAVE {rec.task_kind.upper()}] tier={rec.tier_executed}, "
-            f"tokens_emitted={rec.think_tokens_emitted} (eliminated={rec.think_tokens_eliminated}), "
-            f"wall={rec.wall_us:.1f} us, energy={rec.estimated_joules:.6f} J."
+            f"[GEOMETRIC-WAVE {str(out.get('task_kind', mode_str)).upper()}] tier={out.get('tier_executed')}, "
+            f"tokens_emitted={out.get('think_tokens_emitted', 0)} (eliminated={out.get('think_tokens_eliminated', 0)}), "
+            f"wall={float(out.get('wall_us', 0.0)):.1f} us, energy={float(out.get('estimated_joules', 0.0)):.6f} J."
         )
         return json.dumps(out)
     except Exception as exc:
@@ -1644,7 +1727,7 @@ FRONTIER_TOOL_SPECS = (
     ("mathir_sparse_sos_2rdm", MATHIR_SPARSE_SOS_2RDM_SCHEMA, mathir_sparse_sos_2rdm_handler, "🧮", "Prove 1,200+ variable Sparse Chordal SOS bounds & 2D Hubbard/J1-J2 2-RDM Quantum Bootstrap brackets."),
     ("autoformalize_paper_local", AUTOFORMALIZE_PAPER_LOCAL_SCHEMA, autoformalize_paper_local_handler, "📑", "100% local air-gapped free-form LaTeX -> Lean 4.33.1 autoformalizer & multimodal PDF/plot -> PhysLang compiler."),
     ("triad_reproduce_attest", TRIAD_REPRODUCE_ATTEST_SCHEMA, triad_reproduce_attest_handler, "🛡️", "Run air-gapped 7-pillar live nonce reproduction & Ed25519 UF_IMMUTABLE WORM attestation."),
-    ("geometric_wave_reason", GEOMETRIC_WAVE_REASON_SCHEMA, geometric_wave_reason_handler, "🔷", "Execute 0-token II_{9,1} Honeycomb + Graphene Wave v2 geometric deduction, equation repair & Floquet induction."),
+    ("geometric_wave_reason", GEOMETRIC_WAVE_REASON_SCHEMA, geometric_wave_reason_handler, "🔷", "Execute 0-token Geometric-Wave Engine v3 deduction, 150k-var RG, Chi^(3) solitons, 5 10D verticals & Verified 3D (.glb + 600-DPI cutaway)."),
     ("frontier_discover", FRONTIER_DISCOVER_SCHEMA, frontier_discover_handler, "🌌", "Run EnergyIR's 1,000-Agent Triad (PhysIR + MathIR) & Frontier Scientific Discovery Guild."),
     ("emmy_compute_mode", EMMY_COMPUTE_MODE_SCHEMA, emmy_compute_mode_handler, "⚡", "Inspect, download, or toggle Emmy's EnergyIR compute mode (`local` | `cloud` | `auto` | `download`)."),
 )
