@@ -532,3 +532,19 @@ def handle_inspect_document_visuals(args: Dict[str, Any], **kwargs: Any) -> str:
     else:
         rep = critique_docx_or_pdf(p)
     return json.dumps({"success": True, "path": str(p), **rep}, indent=2, ensure_ascii=False)
+
+
+def critique_verified_3d_artifact(
+    render_receipt: Dict[str, Any],
+    caption_sentences: Optional[List[str]] = None,
+    *,
+    expected_receipt_sha256: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Wave 35 — Delegate verified 3D `.vgb`/`.glb`/600-DPI PNG & proof-carrying caption audit."""
+    from visual_layout_auditor import audit_verified_3d_render_and_captions
+
+    return audit_verified_3d_render_and_captions(
+        render_receipt,
+        caption_sentences=caption_sentences,
+        expected_receipt_sha256=expected_receipt_sha256,
+    )

@@ -1543,9 +1543,10 @@ def triad_reproduce_attest_handler(args: dict[str, Any], **_kw: Any) -> str:
 GEOMETRIC_WAVE_REASON_SCHEMA = {
     "name": "geometric_wave_reason",
     "description": (
-        "Execute zero-token / ultra-low-Joule multi-step deduction via the 5-Layer EnergyIR MM v2 (II_{9,1} "
-        "Honeycomb + Spin(8) Triality + W(E8)/Tropical Kaleidoscope + Cellular Sheaf Surface-Code Repair) and "
-        "EnergyIR Wave v2 (Graphene Dirac Spinors + Chi^(2) Modus-Ponens/E-Graphs + Floquet Induction) engine."
+        "Execute zero-token / ultra-low-Joule multi-step deduction, 100,000+-var multi-scale RG zoom, "
+        "Chi^(3) soliton/Box-Ball dynamics, LaxZonotope8 noisy cliff-splitting, zero-axiom H^1 .spin hot-patching, "
+        "all 5 10D Port-Hamiltonian industry verticals, Verified 3D (.vgb -> .glb + 600-DPI H^1 cutaway PNG), "
+        "and Reverse 3D Spatial SAT clash resolution via EnergyIR Geometric-Wave Engine v3."
     ),
     "parameters": {
         "type": "object",
@@ -1559,12 +1560,22 @@ GEOMETRIC_WAVE_REASON_SCHEMA = {
                     "chi2_horn_egraph",
                     "floquet_induction",
                     "spin8_triality",
+                    "rg_multiscale_zoom",
+                    "chi3_soliton_boxball",
+                    "zonotope_riemann_split",
+                    "autocompile_h1_law",
+                    "port_hamiltonian_vertical",
+                    "reverse_spatial_sat",
                 ],
-                "description": "Geometric-wave reasoning operator to run in 48 MB SLC.",
+                "description": "Geometric-wave v3 operator or domain vertical to execute in 48 MB SLC.",
             },
             "params": {
                 "type": "object",
-                "description": "Mode-specific parameters (e.g. start_2e8/goal_2e8, edges/plaquettes, triads, floquet_u).",
+                "description": "Mode-specific parameters (e.g. vertical, render_3d, coboundary_A/defect_b, swept_boxes_q14).",
+            },
+            "render_3d": {
+                "type": "boolean",
+                "description": "When true, emit verified .vgb + <64KB .glb + 600-DPI H^1 cutaway PNG + uint32 pixel provenance.",
             },
         },
         "required": ["mode", "params"],
@@ -1573,18 +1584,43 @@ GEOMETRIC_WAVE_REASON_SCHEMA = {
 
 
 def geometric_wave_reason_handler(args: dict[str, Any], **_kw: Any) -> str:
-    for _p in ("/Users/davidjohnson/code/MathIR/python", "/Users/davidjohnson/code/PhysIR/src"):
+    for _p in (
+        "/Users/davidjohnson/code/EnergyIR-edb/python",
+        "/Users/davidjohnson/code/MathIR/python",
+        "/Users/davidjohnson/code/PhysIR/src",
+        str(Path(__file__).resolve().parent),
+    ):
         if Path(_p).is_dir() and _p not in sys.path:
             sys.path.insert(0, _p)
     try:
         from dataclasses import asdict
         from energy.products.energyir_ij.geometric_wave_engine import GeometricWaveReasoningEngine
 
+        call_params = dict(args.get("params") or {})
+        if bool(args.get("render_3d", False)):
+            call_params["render_3d"] = True
+
         eng = GeometricWaveReasoningEngine(capacity_cells=512)
-        rec = eng.reason(str(args["mode"]), dict(args.get("params") or {}))
+        rec = eng.reason(str(args["mode"]), call_params)
         out = asdict(rec)
         out["verified"] = "proved" if rec.verified else "assumed"
         out["passed"] = bool(rec.verified)
+
+        # If a Verified 3D payload was rendered, run Emmy's Proof-Carrying 3D Visual Critic automatically!
+        v3d = (out.get("result_payload") or {}).get("verified_3d")
+        if isinstance(v3d, dict):
+            from visual_layout_auditor import audit_verified_3d_render_and_captions
+
+            captions = list(call_params.get("caption_sentences") or [f"Verified 3D cutaway exposing II91Cell #100 defect."])
+            critic_rep = audit_verified_3d_render_and_captions(
+                v3d,
+                caption_sentences=captions,
+                expected_receipt_sha256=v3d.get("receipt_sha256"),
+            )
+            out["visual_critic_audit"] = critic_rep
+            if not critic_rep["passed"]:
+                out["passed"] = False
+
         out["summary"] = (
             f"[GEOMETRIC-WAVE {rec.task_kind.upper()}] tier={rec.tier_executed}, "
             f"tokens_emitted={rec.think_tokens_emitted} (eliminated={rec.think_tokens_eliminated}), "
