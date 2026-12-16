@@ -2152,29 +2152,27 @@ def text_to_speech_tool(
 # ===========================================================================
 def check_tts_requirements() -> bool:
     """
-    Check if at least one TTS provider is available.
+    Check if at least one TTS provider is available without triggering
+    synchronous pip installs during agent startup / tool discovery.
 
-    Edge TTS needs no API key and is the default, so if the package
-    is installed, TTS is available. A user-declared command provider
-    also satisfies the requirement.
-
-    Returns:
-        bool: True if at least one provider can work.
+    Edge TTS needs no API key and is the default; if installed or allowed to
+    lazy-install on actual ``text_to_speech`` invocation, TTS is available.
     """
+    import importlib.util
+
     # Any configured command provider counts as available.
     if _has_any_command_tts_provider():
         return True
-    try:
-        _import_edge_tts()
+    if importlib.util.find_spec("edge_tts") is not None:
         return True
-    except ImportError:
-        pass
     try:
-        _import_elevenlabs()
-        if get_env_value("ELEVENLABS_API_KEY"):
+        from tools.lazy_deps import _allow_lazy_installs
+        if _allow_lazy_installs():
             return True
-    except ImportError:
+    except Exception:
         pass
+    if get_env_value("ELEVENLABS_API_KEY") and importlib.util.find_spec("elevenlabs") is not None:
+        return True
     try:
         _import_openai_client()
         if _has_openai_audio_backend():
@@ -2192,12 +2190,8 @@ def check_tts_requirements() -> bool:
         pass
     if get_env_value("GEMINI_API_KEY") or get_env_value("GOOGLE_API_KEY"):
         return True
-    try:
-        _import_mistral_client()
-        if get_env_value("MISTRAL_API_KEY"):
-            return True
-    except ImportError:
-        pass
+    if get_env_value("MISTRAL_API_KEY") and importlib.util.find_spec("mistralai") is not None:
+        return True
     if _check_neutts_available():
         return True
     if _check_kittentts_available():

@@ -109,17 +109,29 @@ def check_discord_requirements() -> bool:
     """Check if Discord dependencies are available.
 
     Lazy-installs discord.py via ``tools.lazy_deps.ensure("platform.discord")``
-    on first call if not present. After successful install, re-binds module
-    globals so ``DISCORD_AVAILABLE`` becomes True.
+    ONLY when discord.py is not yet installed AND a Discord bot token is
+    actually configured, avoiding unnecessary pip installs on dashboard boot.
     """
+    import importlib.util
+
     global DISCORD_AVAILABLE, discord, DiscordMessage, Intents, commands
     if DISCORD_AVAILABLE:
         return True
-    try:
-        from tools.lazy_deps import ensure as _lazy_ensure
-        _lazy_ensure("platform.discord", prompt=False)
-    except Exception:
-        return False
+    if importlib.util.find_spec("discord") is None:
+        token_configured = bool(os.getenv("DISCORD_BOT_TOKEN", "").strip())
+        if not token_configured:
+            try:
+                from robin.config import get_env_value as _gev
+                token_configured = bool((_gev("DISCORD_BOT_TOKEN") or "").strip())
+            except Exception:
+                token_configured = False
+        if not token_configured:
+            return False
+        try:
+            from tools.lazy_deps import ensure as _lazy_ensure
+            _lazy_ensure("platform.discord", prompt=False)
+        except Exception:
+            return False
     try:
         import discord as _discord
         from discord import Message as _DM, Intents as _Intents

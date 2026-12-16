@@ -78,7 +78,7 @@ rm -f "$VENV_DIR"/lib/python*/EXTERNALLY-MANAGED 2>/dev/null || true
 # Optional backends (other providers, search, TTS, messaging) stay lazy-installed
 # on first use via tools/lazy_deps.py, exactly as in a normal install -- so this
 # does NOT reduce functionality.
-"$VENV_PY" -m pip install --break-system-packages "${AGENT_DIR}[all]"
+"$VENV_PY" -m pip install --break-system-packages "${AGENT_DIR}[all]" "edge-tts==7.2.7"
 
 # On headless Linux, replace opencv-python with opencv-python-headless so RapidOCR never requires libGL.so.1.
 if [ "$(uname -s)" = "Linux" ]; then
@@ -90,6 +90,10 @@ if command -v npm >/dev/null 2>&1 && [ -f "$AGENT_DIR/scripts/whatsapp-bridge/pa
   echo "[bundle] pre-installing WhatsApp bridge dependencies..."
   npm --prefix "$AGENT_DIR/scripts/whatsapp-bridge" install --omit=dev --no-audit --no-fund
 fi
+
+# 3c) Pre-compile Python bytecode (.pyc) so first-turn agent startup after an update is instantaneous.
+echo "[bundle] pre-compiling Python bytecode..."
+"$VENV_PY" -m compileall -q "$AGENT_DIR" || true
 
 # 4) Smoke-test: the interpreter must import the agent entry module offline.
 echo "[bundle] smoke test..."

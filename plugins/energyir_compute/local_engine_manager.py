@@ -17,10 +17,12 @@ from pathlib import Path
 import platform
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import time
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urlparse
 import urllib.request
 
 DEFAULT_DEV_LOCAL_URL = "http://127.0.0.1:8765/v1"
@@ -29,6 +31,20 @@ DEFAULT_CLOUD_URL = "https://api.energyir.io/v1"
 PRIMARY_MANIFEST_URL = "https://models.veritabledatabase.com/energyir-mtw/v1/models_manifest.json"
 FALLBACK_MANIFEST_URL = "https://huggingface.co/Dmjdxb/energyir-mtw-local-models/resolve/main/models_manifest.json"
 MODELS_ROOT = Path.home() / ".energyir" / "models"
+
+_LOCAL_ROUTE_CACHE: Dict[Tuple[str, str, str], Tuple[float, Tuple[str, str, Optional[Dict[str, Any]]]]] = {}
+_LOCAL_ROUTE_TTL_S = 5.0
+
+
+def _tcp_endpoint_is_listening(base_url: str, timeout_s: float = 0.12) -> bool:
+    try:
+        parsed = urlparse(base_url if "://" in base_url else f"http://{base_url}")
+        host = parsed.hostname or "127.0.0.1"
+        port = int(parsed.port or 8765)
+        with socket.create_connection((host, port), timeout=timeout_s):
+            return True
+    except Exception:
+        return False
 
 
 def _emmy_home() -> Path:
@@ -149,9 +165,10 @@ def ensure_any_local_engine_running(wait_timeout_s: float = 0.0) -> Dict[str, An
 
     # 2. Probe already-running local servers
     for candidate_url in (DEFAULT_DEV_LOCAL_URL, DEFAULT_CUSTOMER_LOCAL_URL):
-        h = probe_local_url(candidate_url, timeout_s=0.25)
-        if h is not None:
-            return {"running": True, "spawned": False, "base_url": candidate_url, "health": h}
+        if not _tcp_endpoint_is_listening(candidate_url, timeout_s=0.10):
+            continue
+        h = probe_local_url(candidate_url, timeout_s=0.25) or {"status": "ok", "busy_or_warming": True}
+        return {"running": True, "spawned": False, "base_url": candidate_url, "health": h}
 
     # 3. Check if a customer worker is already warming up
     emmy_dir = _emmy_home()
@@ -214,17 +231,6 @@ def resolve_effective_base_url(
     auto_boot_local: bool = False,
     boot_wait_s: float = 0.0,
 ) -> Tuple[str, str, Optional[Dict[str, Any]]]:
-    try:
-        from energy.products.energyir_mtw.emmy_compute_router import (
-            local_crystal_weights_present,
-            resolve_effective_emmy_base_url,
-        )
-
-        if local_crystal_weights_present() or probe_local_url(DEFAULT_DEV_LOCAL_URL, timeout_s=0.2) is not None:
-            return resolve_effective_emmy_base_url(config, auto_boot_local=auto_boot_local, boot_wait_s=boot_wait_s)
-    except Exception:
-        pass
-
     eir_cfg = config.get("energyir") if isinstance(config.get("energyir"), dict) else {}
     mode = str(eir_cfg.get("compute_mode") or "auto").strip().lower()
     cloud_url = str(eir_cfg.get("cloud_base_url") or DEFAULT_CLOUD_URL).strip()
@@ -233,11 +239,32 @@ def resolve_effective_base_url(
     if mode == "cloud":
         return cloud_url, "cloud", None
 
+    cache_key = (mode, configured_local, cloud_url)
+    cached = _LOCAL_ROUTE_CACHE.get(cache_key)
+    if cached is not None and (time.time() - cached[0]) < _LOCAL_ROUTE_TTL_S:
+        return cached[1]
+
+    try:
+        from energy.products.energyir_mtw.emmy_compute_router import (
+            local_crystal_weights_present,
+            resolve_effective_emmy_base_url,
+        )
+
+        if local_crystal_weights_present() or _tcp_endpoint_is_listening(DEFAULT_DEV_LOCAL_URL, timeout_s=0.10):
+            res = resolve_effective_emmy_base_url(config, auto_boot_local=auto_boot_local, boot_wait_s=boot_wait_s)
+            _LOCAL_ROUTE_CACHE[cache_key] = (time.time(), res)
+            return res
+    except Exception:
+        pass
+
     probe_candidates = [u for u in (configured_local, DEFAULT_DEV_LOCAL_URL, DEFAULT_CUSTOMER_LOCAL_URL) if u]
     for cand in dict.fromkeys(probe_candidates):
-        h = probe_local_url(cand, timeout_s=0.25)
-        if h is not None:
-            return cand, "local", h
+        if not _tcp_endpoint_is_listening(cand, timeout_s=0.10):
+            continue
+        h = probe_local_url(cand, timeout_s=0.25) or {"status": "ok", "busy_or_warming": True}
+        res = (cand, "local", h)
+        _LOCAL_ROUTE_CACHE[cache_key] = (time.time(), res)
+        return res
 
     if auto_boot_local and (mode == "local" or installed_customer_tiers()):
         boot = ensure_any_local_engine_running(wait_timeout_s=boot_wait_s)

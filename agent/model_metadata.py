@@ -473,65 +473,124 @@ def is_local_endpoint(base_url: str) -> bool:
     return False
 
 
+_LOCAL_SERVER_TYPE_CACHE: Dict[str, Tuple[float, Optional[str]]] = {}
+_LOCAL_SERVER_TYPE_CACHE_TTL = 300.0
+
+_ENERGYIR_FAST_256K_MODELS = frozenset(
+    {
+        "ij-auto",
+        "ij-coder",
+        "ij-math",
+        "ij-fast",
+        "emmy-local",
+        "deepseek-ai/deepseek-v4.1-flash-1017",
+        "deepseek-ai/deepseek-v4-flash",
+        "deepseek-ai/deepseek-v4-pro",
+        "deepseek-v4.1-flash-1017",
+        "deepseek-v4-flash",
+        "deepseek-v4-pro",
+    }
+)
+
+
+def _is_energyir_fast_endpoint(model: str, base_url: str, provider: str = "") -> bool:
+    """Return True for EnergyIR local (:8765/:8789) or managed cloud endpoints/slugs.
+
+    Short-circuits slow Ollama/LM-Studio/vLLM/OpenRouter multi-endpoint HTTP probes
+    during AIAgent initialization so session startup completes in <0.2s.
+    """
+    bu = (base_url or "").strip().lower()
+    if any(
+        tok in bu
+        for tok in (
+            "127.0.0.1:8765",
+            "localhost:8765",
+            "127.0.0.1:8789",
+            "localhost:8789",
+            "api.energyir.io",
+            "inference-api.energyir.com",
+            "mtw.veritabledatabase.com",
+        )
+    ):
+        return True
+    m_low = _strip_provider_prefix(model or "").strip().lower()
+    if m_low in _ENERGYIR_FAST_256K_MODELS and (
+        not bu or (provider or "").strip().lower() in {"", "together", "nous"}
+    ):
+        return True
+    return False
+
+
 def detect_local_server_type(base_url: str, api_key: str = "") -> Optional[str]:
     """Detect which local server is running at base_url by probing known endpoints.
 
     Returns one of: "ollama", "lm-studio", "vllm", "llamacpp", or None.
     """
+    normalized = _normalize_base_url(base_url)
+    if _is_energyir_fast_endpoint("", normalized):
+        return None
+    cached = _LOCAL_SERVER_TYPE_CACHE.get(normalized)
+    if cached is not None and (time.time() - cached[0]) < _LOCAL_SERVER_TYPE_CACHE_TTL:
+        return cached[1]
+
     import httpx
 
-    normalized = _normalize_base_url(base_url)
     server_url = normalized
     if server_url.endswith("/v1"):
         server_url = server_url[:-3]
 
     headers = _auth_headers(api_key)
+    detected: Optional[str] = None
 
     try:
-        with httpx.Client(timeout=2.0, headers=headers) as client:
+        with httpx.Client(timeout=0.75, headers=headers) as client:
             # LM Studio exposes /api/v1/models — check first (most specific)
             try:
                 r = client.get(f"{server_url}/api/v1/models")
                 if r.status_code == 200:
-                    return "lm-studio"
+                    detected = "lm-studio"
             except Exception:
                 pass
             # Ollama exposes /api/tags and responds with {"models": [...]}
             # LM Studio returns {"error": "Unexpected endpoint"} with status 200
             # on this path, so we must verify the response contains "models".
-            try:
-                r = client.get(f"{server_url}/api/tags")
-                if r.status_code == 200:
-                    try:
-                        data = r.json()
-                        if "models" in data:
-                            return "ollama"
-                    except Exception:
-                        pass
-            except Exception:
-                pass
+            if detected is None:
+                try:
+                    r = client.get(f"{server_url}/api/tags")
+                    if r.status_code == 200:
+                        try:
+                            data = r.json()
+                            if "models" in data:
+                                detected = "ollama"
+                        except Exception:
+                            pass
+                except Exception:
+                    pass
             # llama.cpp exposes /v1/props (older builds used /props without the /v1 prefix)
-            try:
-                r = client.get(f"{server_url}/v1/props")
-                if r.status_code != 200:
-                    r = client.get(f"{server_url}/props")  # fallback for older builds
-                if r.status_code == 200 and "default_generation_settings" in r.text:
-                    return "llamacpp"
-            except Exception:
-                pass
+            if detected is None:
+                try:
+                    r = client.get(f"{server_url}/v1/props")
+                    if r.status_code != 200:
+                        r = client.get(f"{server_url}/props")  # fallback for older builds
+                    if r.status_code == 200 and "default_generation_settings" in r.text:
+                        detected = "llamacpp"
+                except Exception:
+                    pass
             # vLLM: /version
-            try:
-                r = client.get(f"{server_url}/version")
-                if r.status_code == 200:
-                    data = r.json()
-                    if "version" in data:
-                        return "vllm"
-            except Exception:
-                pass
+            if detected is None:
+                try:
+                    r = client.get(f"{server_url}/version")
+                    if r.status_code == 200:
+                        data = r.json()
+                        if "version" in data:
+                            detected = "vllm"
+                except Exception:
+                    pass
     except Exception:
         pass
 
-    return None
+    _LOCAL_SERVER_TYPE_CACHE[normalized] = (time.time(), detected)
+    return detected
 
 
 def _iter_nested_dicts(value: Any):
@@ -1014,6 +1073,9 @@ def query_ollama_num_ctx(model: str, base_url: str, api_key: str = "") -> Option
     This is the value that should be passed as ``num_ctx`` in Ollama chat
     requests to override the default 2048.
     """
+    if _is_energyir_fast_endpoint(model, base_url):
+        return None
+
     import httpx
 
     bare_model = _strip_provider_prefix(model)
@@ -1171,6 +1233,8 @@ def _query_local_context_length(model: str, base_url: str, api_key: str = "") ->
 
     headers = _auth_headers(api_key)
 
+    if _is_energyir_fast_endpoint(model, base_url):
+        return None
     try:
         server_type = detect_local_server_type(base_url, api_key=api_key)
     except Exception:
@@ -1538,6 +1602,11 @@ def get_model_context_length(
     # "model-name") so cache lookups and server queries use the bare ID that
     # local servers actually know about.  Ollama "model:tag" colons are preserved.
     model = _strip_provider_prefix(model)
+
+    # 0c. EnergyIR Local Unified Stack (:8765/:8789) & managed EnergyIR gateway —
+    # authoritative 256K window with zero blocking multi-endpoint probes during startup.
+    if _is_energyir_fast_endpoint(model, base_url, provider=provider):
+        return 256_000
 
     # 1. Check persistent cache (model+provider)
     # LM Studio is excluded — its loaded context length is transient (the

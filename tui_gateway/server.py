@@ -641,7 +641,7 @@ def dispatch(req: dict, transport: Optional[Transport] = None) -> dict | None:
         reset_transport(token)
 
 
-def _wait_agent(session: dict, rid: str, timeout: float = 30.0) -> dict | None:
+def _wait_agent(session: dict, rid: str, timeout: float = 120.0) -> dict | None:
     ready = session.get("agent_ready")
     if ready is not None and not ready.wait(timeout=timeout):
         return _err(rid, 5032, "agent initialization timed out")
@@ -1823,9 +1823,12 @@ def _session_info(agent, session: dict | None = None) -> dict:
     except Exception:
         pass
     try:
-        from tools.mcp_tool import get_mcp_status
+        if "tools.mcp_tool" in sys.modules or bool((_load_cfg().get("mcp_servers") or {})):
+            from tools.mcp_tool import get_mcp_status
 
-        info["mcp_servers"] = get_mcp_status()
+            info["mcp_servers"] = get_mcp_status()
+        else:
+            info["mcp_servers"] = []
     except Exception:
         info["mcp_servers"] = []
     try:
@@ -4371,6 +4374,9 @@ def _(rid, params: dict) -> dict:
     _start_agent_build(sid, session)
 
     def run_after_agent_ready() -> None:
+        ready_ev = session.get("agent_ready")
+        if ready_ev is not None and not ready_ev.is_set():
+            _status_update(sid, "lifecycle", "Initializing Emmy engine…")
         err = _wait_agent(session, rid)
         if err:
             _emit(
