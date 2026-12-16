@@ -406,7 +406,7 @@ def critique_pptx_deck(pptx_path: Path, *, render_images: bool = True) -> Dict[s
 
         is_cover_or_closing = (
             idx == 1
-            or bool(re.search(r"\bPART\s+\d+\b", joined))
+            or bool(re.search(r"\b(?:PART|SECTION)\s+(?:\d+|[IVX]+)\b", joined, re.IGNORECASE))
             or (idx == len(prs.slides) and any(k in joined.upper() for k in ("SUMMARY", "QUESTIONS", "THANK YOU", "CONCLUSION")))
         )
         if not is_cover_or_closing:
@@ -429,6 +429,7 @@ def critique_pptx_deck(pptx_path: Path, *, render_images: bool = True) -> Dict[s
                 "slide": idx,
                 "word_count": wc,
                 "pictures": pics,
+                "charts": charts,
                 "table_nonempty_cells": tbl_cells,
                 "title_preview": (texts[0].splitlines()[0][:72] if texts else ""),
             }

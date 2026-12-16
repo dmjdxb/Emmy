@@ -1286,10 +1286,13 @@ class AIAgent:
             return False
         if stripped.endswith("```"):
             return True
-        if stripped.endswith('^'):
+        stripped_md = stripped.rstrip("*_~` ")
+        if not stripped_md:
+            return False
+        if stripped_md.endswith('^') or stripped_md.endswith('|'):
             return True
-        last = stripped[-1]
-        if last in '.!?:)"\']}。！？：）】」』》^':
+        last = stripped_md[-1]
+        if last in '.!?:)"\']}|>。！？：）】」』》^':
             return True
         # Emoji ranges (Misc Symbols, Dingbats, Emoticons, Supplemental, etc.)
         if ord(last) >= 0x1F300:
@@ -1314,6 +1317,9 @@ class AIAgent:
     ) -> bool:
         """Detect conservative stop->length misreports for local OpenAI-compatible & Ollama/GLM models."""
         if finish_reason != "stop" or self.api_mode != "chat_completions":
+            return False
+        # EnergyIR Local Unified Stack (:8765) emits exact MLX token-limit vs EOS finish_reason
+        if ":8765" in getattr(self, "_base_url_lower", ""):
             return False
         if not (self._is_ollama_glm_backend() or bool(self.base_url and is_local_endpoint(self.base_url))):
             return False

@@ -658,7 +658,7 @@ def _build_pptx(
 
     working_slides = [dict(s) for s in slides]
 
-    # Deduplicate cover slide when the caller also included `{"layout": "title", ...}` as `slides[0]`
+    # Deduplicate cover slide ONLY when the caller explicitly passed a bare title/cover slide as `slides[0]`
     cover_notes = ""
     cover_badge = ""
     if working_slides:
@@ -675,16 +675,26 @@ def _build_pptx(
                 "metrics",
                 "table",
                 "equation",
+                "equations",
                 "latex",
                 "image_path",
                 "figure_path",
                 "images",
                 "references",
+                "citations",
                 "steps",
+                "pipeline",
+                "layers",
+                "stack",
+                "chart",
+                "cards",
+                "milestones",
+                "roadmap",
+                "timeline",
             )
         )
         first_title = str(first_s.get("title") or first_s.get("heading") or "").strip()
-        if not first_has_body:
+        if first_layout in ("", "title", "cover", "hero") and not first_has_body:
             if first_title and (not title or title == "Emmy Deliverable"):
                 title = first_title
             if not subtitle and str(first_s.get("subtitle") or "").strip():
@@ -1808,10 +1818,18 @@ def _build_pptx(
         qa_audit = critique_pptx_deck(out_path, render_images=True)
     except Exception as exc:
         qa_audit = {"qa_error": str(exc)}
-    return {
+    qa_passed = bool(qa_audit.get("passed", True))
+    qa_issues = list(qa_audit.get("issues", []))
+    slide_titles_out = [f"1. {title} (Hero Cover)"] + [
+        f"{s_i + 2}. {str(ns.get('title') or ns.get('layout') or 'Slide')}" for s_i, ns in enumerate(norm_slides)
+    ]
+    ret_meta: Dict[str, Any] = {
         "design_system": t_key,
         "chrome_style": chrome_style,
         "slides_created": total_slides,
+        "includes_auto_cover_slide": True,
+        "body_slides_created": len(norm_slides),
+        "slide_titles": slide_titles_out,
         "embedded_images": embedded_images,
         "native_editable_charts": native_charts_added,
         "layouts_used": layouts_used,
@@ -1819,13 +1837,20 @@ def _build_pptx(
         "layout_audit": layout_audit,
         "figure_audit": fig_audit,
         "qa_audit": {
-            "passed": qa_audit.get("passed", True),
+            "passed": qa_passed,
             "zero_blank_slides": qa_audit.get("zero_blank_slides", True),
             "total_words": qa_audit.get("total_words", 0),
-            "issues": qa_audit.get("issues", []),
+            "issues": qa_issues,
             "contact_sheet_png": qa_audit.get("contact_sheet_png"),
         },
     }
+    if qa_passed and not qa_issues:
+        ret_meta["completion_status"] = (
+            f"COMPLETE: {total_slides}-slide deck (1 hero cover + {len(norm_slides)} body slides) "
+            f"passed all QA checks and is saved at {out_path}. Do NOT call create_document again; "
+            "present the final summary and clickable link to the user now."
+        )
+    return ret_meta
 
 
 def _build_docx(
@@ -2595,16 +2620,27 @@ _LATEX_JSON_BACKSLASH_RE = re.compile(
 
 
 def _coerce_json_list(raw_val: Any, *, dicts_only: bool = False) -> List[Any]:
-    """Coerce list, dict, or JSON-encoded string (even with unescaped LaTeX backslashes or a stray trailing `}`/`]`) to a list."""
+    """Coerce list, dict, or JSON-encoded string (even wrapped in a 1-element list by model_tools or with LaTeX backslashes) to a list."""
     if raw_val is None:
         return []
+    # Unwrap `["[{...}]"]` produced when `model_tools.coerce_tool_args` wraps an unparsed JSON array string
+    if isinstance(raw_val, (list, tuple)):
+        if len(raw_val) == 1 and isinstance(raw_val[0], str) and raw_val[0].strip().startswith(("[", "{")):
+            raw_val = raw_val[0]
+        elif dicts_only and raw_val and all(isinstance(x, str) and x.strip().startswith(("[", "{")) for x in raw_val):
+            merged: List[Any] = []
+            for x in raw_val:
+                merged.extend(_coerce_json_list(x, dicts_only=True))
+            return merged
     parsed: Any = raw_val
     if isinstance(raw_val, str):
         st = raw_val.strip()
         if not st:
             return []
         decoder = json.JSONDecoder(strict=False)
-        for candidate in (st, _LATEX_JSON_BACKSLASH_RE.sub(r"\\\\", st)):
+        esc_st = _LATEX_JSON_BACKSLASH_RE.sub(r"\\\\", st)
+        esc_nocomma = re.sub(r",\s*([\]}])", r"\1", esc_st)
+        for candidate in (st, esc_st, esc_nocomma):
             try:
                 parsed = json.loads(candidate, strict=False)
                 break

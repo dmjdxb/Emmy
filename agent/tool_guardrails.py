@@ -35,6 +35,23 @@ IDEMPOTENT_TOOL_NAMES = frozenset(
         "mcp_filesystem_directory_tree",
         "mcp_filesystem_get_file_info",
         "mcp_filesystem_search_files",
+        "create_document",
+        "create_scientific_paper",
+        "create_scientific_figure",
+        "create_reproducibility_pack",
+        "inspect_document_visuals",
+        "verify_citations",
+        "physir_verify",
+        "mathir_prove",
+        "geometric_wave_reason",
+    }
+)
+
+_ARTIFACT_OVERWRITE_TOOLS = frozenset(
+    {
+        "create_document",
+        "create_scientific_paper",
+        "create_reproducibility_pack",
     }
 )
 
@@ -240,6 +257,26 @@ class ToolCallGuardrailController:
 
     def before_call(self, tool_name: str, args: Mapping[str, Any] | None) -> ToolGuardrailDecision:
         signature = ToolCallSignature.from_call(tool_name, _coerce_args(args))
+        # Unconditional circuit breaker for identical artifact-overwrite loops (e.g. create_document
+        # called repeatedly with SHA-256 identical arguments after already succeeding on disk).
+        if tool_name in _ARTIFACT_OVERWRITE_TOOLS:
+            record = self._no_progress.get(signature)
+            if record is not None and record[1] >= 1:
+                decision = ToolGuardrailDecision(
+                    action="block",
+                    code="duplicate_artifact_build_block",
+                    message=(
+                        f"Blocked duplicate {tool_name}: this exact deliverable was ALREADY created "
+                        "and saved to disk with identical arguments. Do NOT call create_document again; "
+                        "reply directly to the user now with the summary and clickable file link."
+                    ),
+                    tool_name=tool_name,
+                    count=record[1],
+                    signature=signature,
+                )
+                self._halt_decision = decision
+                return decision
+
         if not self.config.hard_stop_enabled:
             return ToolGuardrailDecision(tool_name=tool_name, signature=signature)
 

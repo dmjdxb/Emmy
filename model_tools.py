@@ -740,21 +740,50 @@ def _schema_allows_null(schema: dict | None) -> bool:
     return False
 
 
+_LATEX_UNESCAPED_JSON_RE = re.compile(
+    r'\\(?:'
+    r'(?=(?:nabla|nu|neq|neg|notin|ni|natural|beta|binom|bar|bf|big|Big|cdot|chi|cos|Delta|delta|div|dots|'
+    r'epsilon|eta|exists|forall|frac|Gamma|gamma|geq|grad|hbar|infty|int|kappa|Lambda|lambda|langle|lceil|'
+    r'left|leq|lfloor|lim|ln|log|mathbf|mathcal|mathrm|mathbb|mu|omega|Omega|oplus|otimes|partial|perp|'
+    r'Phi|phi|Pi|pi|pm|prod|Psi|psi|quad|qquad|rangle|rceil|rfloor|rho|rightarrow|Rightarrow|right|'
+    r'sigma|Sigma|sin|sqrt|subset|subseteq|sum|tan|tau|theta|Theta|times|to|text|tilde|uparrow|upsilon|'
+    r'varepsilon|varphi|varpi|varrho|varsigma|vartheta|vec|wedge|xi|Xi|zeta)\b)'
+    r'|(?=[^"\\/bfnrtu])'
+    r')'
+)
+
+
 def _coerce_json(value: str, expected_python_type: type):
     """Parse *value* as JSON when the schema expects an array or object.
 
     Handles model output drift where a complex oneOf/discriminated-union schema
     causes the LLM to emit the array/object as a JSON string instead of a native
-    structure.  Returns the original string if parsing fails or yields the wrong
-    Python type.
+    structure, including LaTeX backslashes (e.g. ``\\chi``, ``\\partial``, ``\\frac``)
+    and trailing commas inside scientific tool payloads. Returns the original
+    string if parsing fails or yields the wrong Python type.
     """
-    try:
-        parsed = json.loads(value)
-    except (ValueError, TypeError) as exc:
+    parsed = None
+    last_exc: Exception | None = None
+    candidates = [value]
+    if isinstance(value, str) and ("\\" in value or "," in value):
+        repaired = _LATEX_UNESCAPED_JSON_RE.sub(r"\\\\", value)
+        repaired_nocomma = re.sub(r",\s*([\]}])", r"\1", repaired)
+        for cand in (repaired, repaired_nocomma):
+            if cand not in candidates:
+                candidates.append(cand)
+
+    for idx_c, cand in enumerate(candidates):
+        try:
+            parsed = json.loads(cand) if idx_c == 0 else json.loads(cand, strict=False)
+            break
+        except (ValueError, TypeError) as exc:
+            last_exc = exc
+
+    if parsed is None:
         logger.warning(
             "coerce_tool_args: failed to parse string as JSON for expected type %s: %s",
             expected_python_type.__name__,
-            exc,
+            last_exc,
         )
         return value
     if isinstance(parsed, expected_python_type):

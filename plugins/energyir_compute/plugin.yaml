@@ -1,5 +1,5 @@
 name: energyir_compute
-version: 1.2.52
+version: 1.2.53
 kind: backend
 description: "All-inclusive EnergyIR MTW + IJ Local/Cloud Compute Router, 1-Click Local Model Manager, EnergyIR Wave North-Star Pin, Geometric-Wave v3 Engine, 1,000-Agent Frontier Discovery Swarm, and Clickable File/Preview Linker."
 author: "EnergyIR"
