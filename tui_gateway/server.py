@@ -4722,19 +4722,52 @@ def _run_prompt_submit(rid, sid: str, session: dict, text: Any) -> None:
 
                 if _mode == "native":
                     try:
-                        _parts, _skipped = build_native_content_parts(
-                            prompt,
-                            images,
+                        # Always run EnergyIR Decide zero-token visual/multi-frame GIF/SVG digest even in native vision mode!
+                        _decide_img_blocks: list[str] = []
+                        _raster_images: list[str] = []
+                        for _ip in images:
+                            _p_obj = Path(_ip)
+                            if _p_obj.exists():
+                                try:
+                                    from plugins.energyir_compute.decide_tool_and_cmd import (
+                                        run_decide_chat_attachment_digest,
+                                    )
+
+                                    _drep = run_decide_chat_attachment_digest(
+                                        _p_obj,
+                                        user_query=prompt,
+                                        max_context_chars=16_000,
+                                    )
+                                    if isinstance(_drep, dict) and _drep.get("combined_context_block"):
+                                        _decide_img_blocks.append(
+                                            f"[Attached Image (`{_p_obj}`) — EnergyIR Decide Digest]\n{_drep['combined_context_block']}"
+                                        )
+                                except Exception:
+                                    pass
+                            if _p_obj.suffix.lower() not in {".svg", ".ico"}:
+                                _raster_images.append(_ip)
+
+                        _native_prompt = (
+                            ("\n\n".join(_decide_img_blocks) + ("\n\n" + prompt if prompt else ""))
+                            if _decide_img_blocks
+                            else prompt
                         )
-                        if _skipped:
-                            print(
-                                f"[tui_gateway] native image attachment skipped {len(_skipped)} unreadable path(s)",
-                                file=sys.stderr,
+                        if _raster_images:
+                            _parts, _skipped = build_native_content_parts(
+                                _native_prompt,
+                                _raster_images,
                             )
-                        if any(p.get("type") == "image_url" for p in _parts):
-                            run_message = _parts
+                            if _skipped:
+                                print(
+                                    f"[tui_gateway] native image attachment skipped {len(_skipped)} unreadable path(s)",
+                                    file=sys.stderr,
+                                )
+                            if any(p.get("type") == "image_url" for p in _parts):
+                                run_message = _parts
+                            else:
+                                run_message = _enrich_with_attached_images(prompt, images)
                         else:
-                            run_message = _enrich_with_attached_images(prompt, images)
+                            run_message = _native_prompt if _decide_img_blocks else _enrich_with_attached_images(prompt, images)
                     except Exception as _img_exc:
                         print(
                             f"[tui_gateway] native attach failed, falling back to text: {_img_exc}",

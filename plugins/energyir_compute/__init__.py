@@ -174,7 +174,7 @@ def _install_toolset_and_autocomplete_hooks() -> None:
             "status", "start", "pause", "resume", "stop", "budget", "key", "probe", "self-play", "gauntlet", "push"
         ]
         _rcmds.SUBCOMMANDS["/decide"] = [
-            "status", "calibrate", "blind-audit", "prescribe", "super-step", "legal", "essay", "doc"
+            "status", "digest", "calibrate", "blind-audit", "discover", "prescribe", "super-step", "legal", "essay", "doc"
         ]
     except Exception:
         pass
@@ -420,8 +420,8 @@ def register(ctx: Any) -> None:
         ctx.register_command(
             "decide",
             lambda args_str="", **_kw: execute_decide_slash_command(args_str),
-            description="Execute EnergyIR Decide 0-token System-One PDF/DOCX, UK/USA/UAE/EU legal, essay & auto-repair engine",
-            args_hint="[status|calibrate|blind-audit|prescribe|super-step]",
+            description="Execute EnergyIR Decide 0-token System-One PDF/DOCX/PPT/CSV/XLSX/HTML/GIF, UK/USA/UAE/EU legal & auto-repair engine",
+            args_hint="[status|digest|calibrate|blind-audit|prescribe|super-step]",
         )
 
     if hasattr(ctx, "register_hook"):

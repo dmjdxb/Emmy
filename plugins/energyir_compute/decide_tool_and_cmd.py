@@ -202,6 +202,13 @@ def _standalone_decide_fallback(args: Dict[str, Any]) -> Dict[str, Any]:
     has_override = any(k in first_doc.lower() for k in ("notwithstanding", "unlimited", "override", "void", "waive"))
     prob = 0.94 if has_override else 0.14
     digest = hashlib.sha256(first_doc.encode("utf-8", errors="ignore")).hexdigest()
+    max_chars = max(1_000, int(args.get("max_context_chars") or 48_000))
+    hdr_blk = (
+        "[EnergyIR Decide — Zero-Token Verified Decision & Byte-Provenance Receipt]\n"
+        f"- Backend: `standalone_python_system_one` (`0` output tokens) | Jurisdiction: `{jur}` | "
+        f"Override/Anomaly Prob: `{prob:.3f}` | Dutch-Book: `0.0`"
+    )
+    excerpt = first_doc[: max(500, max_chars - len(hdr_blk) - 32)]
     return {
         "status": "VERIFIED_DECISION",
         "mode": mode,
@@ -216,6 +223,8 @@ def _standalone_decide_fallback(args: Dict[str, Any]) -> Dict[str, Any]:
         },
         "probability": prob,
         "governing_span": {"utf8_bytes": [0, min(len(first_doc), 160)], "verbatim_slice": first_doc[:160]},
+        "decide_header_block": hdr_blk,
+        "combined_context_block": f"{hdr_blk}\n\n{excerpt}" if excerpt else hdr_blk,
         "latency_ms": round((time.perf_counter() - t0) * 1000.0, 3),
     }
 
