@@ -2067,7 +2067,8 @@ async function installBundledBackend() {
     const marker = readBootstrapMarker()
     const provisioned = isRobinSourceRoot(ACTIVE_HERMES_ROOT) && fileExists(getVenvPython(VENV_ROOT))
     const upToDate =
-      provisioned && marker && marker.source === 'bundled' && marker.desktopVersion === app.getVersion()
+      provisioned && marker && marker.source === 'bundled' && marker.desktopVersion === app.getVersion() &&
+      (marker.offlineBackendSha256 || null) === (INSTALL_STAMP?.offlineBackendSha256 || null)
     if (upToDate) {
       seedBundledConfig()
       return true
@@ -2112,8 +2113,11 @@ async function installBundledBackend() {
         if (fs.existsSync(previous)) fs.renameSync(previous, ACTIVE_HERMES_ROOT)
         throw error
       }
-      fs.rmSync(staging, { recursive: true, force: true })
     } finally {
+      // Keep the previous tree for manual recovery if the rollback itself failed.
+      if (!fs.existsSync(previous) || (fs.existsSync(ACTIVE_HERMES_ROOT) && !fs.existsSync(replacement))) {
+        fs.rmSync(staging, { recursive: true, force: true })
+      }
       if (!pinned) fs.rmSync(tmp, { force: true })
     }
 
@@ -2135,7 +2139,7 @@ async function installBundledBackend() {
       try {
         writeFileAtomic(
           BOOTSTRAP_COMPLETE_MARKER,
-          JSON.stringify({ ...m, source: 'bundled' }, null, 2) + '\n',
+          JSON.stringify({ ...m, source: 'bundled', offlineBackendSha256: pinned || null }, null, 2) + '\n',
           'utf8'
         )
       } catch {
