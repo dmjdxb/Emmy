@@ -14,6 +14,7 @@ export function FrontierArchitectCard() {
   const [status, setStatus] = useState<FrontierArchitectUiStatus | null>(null)
   const [apiKeyInput, setApiKeyInput] = useState('')
   const [baseUrlInput, setBaseUrlInput] = useState('')
+  const [manualModel, setManualModel] = useState('')
   const [campaignCap, setCampaignCap] = useState('5.00')
   const [dailyCap, setDailyCap] = useState('10.00')
   const [callsPerHour, setCallsPerHour] = useState('12')
@@ -28,6 +29,7 @@ export function FrontierArchitectCard() {
         const res = await getFrontierArchitectStatus()
         if (!cancelled) {
           setStatus(res)
+          setManualModel(res.manual_model_override || '')
           setBaseUrlInput(res.base_url || '')
           setCampaignCap(res.budget.policy.max_usd_per_campaign.toFixed(2))
           setDailyCap(res.budget.policy.max_usd_per_day.toFixed(2))
@@ -52,9 +54,10 @@ export function FrontierArchitectCard() {
     try {
       const payload: Parameters<typeof configureFrontierArchitect>[0] = {
         base_url: baseUrlInput.trim(),
-        max_usd_per_campaign: Math.max(0, Number(campaignCap) || 5),
-        max_usd_per_day: Math.max(0, Number(dailyCap) || 10),
-        max_calls_per_hour: Math.max(1, Math.round(Number(callsPerHour) || 12)),
+        manual_model_override: manualModel.trim(),
+        max_usd_per_campaign: Math.max(0, Number(campaignCap)),
+        max_usd_per_day: Math.max(0, Number(dailyCap)),
+        max_calls_per_hour: Math.max(0, Math.round(Number(callsPerHour))),
         local_only_locked: localLocked
       }
       if (apiKeyInput.trim()) {
@@ -67,7 +70,7 @@ export function FrontierArchitectCard() {
         kind: 'success',
         title: 'Frontier Architect saved',
         message: next.provider
-          ? `Connected ${next.provider.display_name} behind $${next.budget.policy.max_usd_per_campaign.toFixed(2)}/campaign firewall.`
+          ? `Saved settings for ${next.provider.display_name} behind $${next.budget.policy.max_usd_per_campaign.toFixed(2)}/campaign firewall.`
           : 'Updated Frontier Architect budget rules.'
       })
     } catch (err) {
@@ -98,13 +101,17 @@ export function FrontierArchitectCard() {
   const handleProbe = async () => {
     setBusy('probe')
     try {
-      if (apiKeyInput.trim()) {
-        await configureFrontierArchitect({
-          api_key: apiKeyInput.trim(),
-          base_url: baseUrlInput.trim()
-        })
-        setApiKeyInput('')
-      }
+      const saved = await configureFrontierArchitect({
+        ...(apiKeyInput.trim() ? { api_key: apiKeyInput.trim() } : {}),
+        base_url: baseUrlInput.trim(),
+        manual_model_override: manualModel.trim(),
+        max_usd_per_campaign: Math.max(0, Number(campaignCap)),
+        max_usd_per_day: Math.max(0, Number(dailyCap)),
+        max_calls_per_hour: Math.max(0, Math.round(Number(callsPerHour))),
+        local_only_locked: localLocked
+      })
+      setStatus(saved)
+      setApiKeyInput('')
       const next = await probeFrontierArchitect()
       setStatus(next)
       const rm = next.resolved_model
@@ -139,10 +146,11 @@ export function FrontierArchitectCard() {
           <Sparkles className="size-4 shrink-0 text-amber-500" />
           <div>
             <div className="text-xs font-semibold text-foreground">
-              Frontier Architect (Persistent Swarm 1% Strategic Brain)
+              Frontier Architect for Persistent Swarm
             </div>
             <div className="text-[11px] text-muted-foreground">
-              Paste any API key (OpenAI, Anthropic, Gemini, OpenRouter, xAI). Auto-locks onto the newest Extra-High reasoning flagship strictly for `/persistent-swarm` blueprints &amp; stalls.
+              Qwen Crystal stays local. Swarm can consult an external provider for an authorized blueprint or stalled task.
+              Saving is local. Testing contacts the provider and can use your budget.
             </div>
           </div>
         </button>
@@ -156,7 +164,7 @@ export function FrontierArchitectCard() {
           <div className="grid gap-1.5">
             <label className="flex items-center gap-1.5 font-medium text-foreground/90">
               <KeyRound className="size-3.5 text-muted-foreground" />
-              <span>Universal Frontier API Key</span>
+              <span>External provider API key for Swarm</span>
               {status?.key_redacted && (
                 <span className="ml-auto font-mono text-[11px] text-emerald-600 dark:text-emerald-400">
                   Saved: {status.key_redacted}
@@ -186,6 +194,15 @@ export function FrontierArchitectCard() {
             />
           </div>
 
+          <label className="grid gap-1.5 text-xs">
+            External Swarm model ID (optional)
+            <input
+              className="rounded-md border border-border/70 bg-background px-2.5 py-1.5 font-mono"
+              onChange={e => setManualModel(e.target.value)}
+              placeholder="Leave blank for automatic selection"
+              value={manualModel}
+            />
+          </label>
           <div className="grid grid-cols-3 gap-2">
             <div>
               <label className="text-[11px] text-muted-foreground">Max $ / Campaign</label>
@@ -244,14 +261,14 @@ export function FrontierArchitectCard() {
               Save Key &amp; Budget Guard
             </Button>
             <Button
-              disabled={busy !== null || (!status?.key_is_set && !apiKeyInput.trim())}
+              disabled={busy !== null || localLocked || Number(campaignCap) <= 0 || Number(dailyCap) <= 0 || Number(callsPerHour) <= 0 || (!status?.key_is_set && !apiKeyInput.trim())}
               onClick={() => void handleProbe()}
               size="sm"
               type="button"
               variant="outline"
             >
               {busy === 'probe' && <Loader2 className="mr-1.5 size-3 animate-spin" />}
-              Auto-Detect Highest Reasoning Model
+              Test external Swarm connection (may incur charges)
             </Button>
             {status?.key_is_set && (
               <Button

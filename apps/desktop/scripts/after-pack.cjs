@@ -24,6 +24,20 @@ const path = require('node:path')
 const { stampExeIdentity } = require('./set-exe-identity.cjs')
 
 exports.default = async function afterPack(context) {
+  // Optional private, offline build. Bind the backend hash in the signed app.
+  if (context.electronPlatformName === 'darwin' && process.env.EMMY_OFFLINE_BACKEND) {
+    const fs = require('node:fs')
+    const crypto = require('node:crypto')
+    const resources = path.join(context.appOutDir, context.packager.appInfo.productFilename + '.app', 'Contents', 'Resources')
+    const target = path.join(resources, 'backend.tar.gz')
+    fs.copyFileSync(process.env.EMMY_OFFLINE_BACKEND, target)
+    const hash = crypto.createHash('sha256')
+    for await (const block of fs.createReadStream(target)) hash.update(block)
+    const stamp = path.join(resources, 'install-stamp.json')
+    const metadata = JSON.parse(fs.readFileSync(stamp, 'utf8'))
+    metadata.offlineBackendSha256 = hash.digest('hex')
+    fs.writeFileSync(stamp, JSON.stringify(metadata, null, 2))
+  }
   if (context.electronPlatformName !== 'win32') {
     return
   }

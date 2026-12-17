@@ -148,6 +148,7 @@ function loadInstallStamp() {
         return Object.freeze({
           schemaVersion: parsed.schemaVersion,
           commit: parsed.commit,
+          offlineBackendSha256: parsed.offlineBackendSha256 || null,
           branch: parsed.branch || null,
           builtAt: parsed.builtAt || null,
           dirty: Boolean(parsed.dirty),
@@ -2082,33 +2083,38 @@ async function installBundledBackend() {
     const url = `https://github.com/dmjdxb/Emmy/releases/download/v${app.getVersion()}/${asset}`
     const tmp = path.join(HERMES_HOME, '.backend-download.tar.gz')
     fs.mkdirSync(HERMES_HOME, { recursive: true })
-    rememberLog('[bundle] downloading prebuilt backend: ' + url)
-    try {
-      // curl ships on macOS, Linux, and Windows 10+. -L follows the GitHub->CDN
-      // redirect; -f fails on HTTP errors so a missing asset falls back cleanly.
+    const pinned = INSTALL_STAMP?.offlineBackendSha256
+    const archive = pinned ? path.join(process.resourcesPath, 'backend.tar.gz') : tmp
+    if (pinned) {
+      const digest = crypto.createHash('sha256')
+      for await (const block of fs.createReadStream(archive)) digest.update(block)
+      if (digest.digest('hex') !== pinned) throw new Error('Offline backend checksum mismatch')
+    } else {
+      rememberLog('[bundle] downloading prebuilt backend: ' + url)
       await spawnAwait('curl', ['-fSL', '--retry', '3', '-o', tmp, url])
-    } catch (e) {
-      rememberLog('[bundle] backend download failed (' + (e && e.message) + '); using network bootstrap')
-      try {
-        fs.rmSync(tmp, { force: true })
-      } catch {
-        void 0
-      }
-      return false
     }
 
-    // Replace any prior code checkout (code only -- user state lives in
-    // HERMES_HOME directly: config.yaml, .env, sessions, logs -- untouched).
+    // Prepare and smoke-test the replacement before changing the existing install.
+    const staging = fs.mkdtempSync(path.join(HERMES_HOME, '.backend-stage-'))
+    const replacement = path.join(staging, 'hermes-agent')
+    const previous = path.join(staging, 'previous')
     try {
-      fs.rmSync(ACTIVE_HERMES_ROOT, { recursive: true, force: true })
-    } catch {
-      void 0
-    }
-    await spawnAwait('tar', ['-xzf', tmp, '-C', HERMES_HOME])
-    try {
-      fs.rmSync(tmp, { force: true })
-    } catch {
-      void 0
+      await spawnAwait('tar', ['-xzf', archive, '-C', staging])
+      if (!isRobinSourceRoot(replacement)) throw new Error('Invalid backend archive')
+      const python = getVenvPython(path.join(replacement, 'venv'))
+      await spawnAwait(python, ['-I', '-B', '-c', pinned
+        ? 'import robin, energy, physir, sdsc_verify, energyir_wave, cspe'
+        : 'import robin'])
+      if (fs.existsSync(ACTIVE_HERMES_ROOT)) fs.renameSync(ACTIVE_HERMES_ROOT, previous)
+      try {
+        fs.renameSync(replacement, ACTIVE_HERMES_ROOT)
+      } catch (error) {
+        if (fs.existsSync(previous)) fs.renameSync(previous, ACTIVE_HERMES_ROOT)
+        throw error
+      }
+      fs.rmSync(staging, { recursive: true, force: true })
+    } finally {
+      if (!pinned) fs.rmSync(tmp, { force: true })
     }
 
     // Ensure a `python` entry exists next to `python3` (the desktop spawns
@@ -2153,6 +2159,7 @@ async function installBundledBackend() {
     rememberLog('[bundle] extraction did not yield a runnable backend; using network bootstrap')
     return false
   } catch (err) {
+    if (INSTALL_STAMP?.offlineBackendSha256) throw err
     rememberLog('[bundle] install failed: ' + (err && err.message ? err.message : String(err)))
     return false
   }
@@ -2494,6 +2501,7 @@ async function ensureRuntime(backend) {
         }
       }
     } catch (err) {
+      if (INSTALL_STAMP?.offlineBackendSha256) throw err
       rememberLog('[bundle] bundled-backend path errored, using network bootstrap: ' + (err && err.message))
     }
 
@@ -5357,7 +5365,8 @@ ipcMain.handle('hermes:api', async (_event, request) => {
   }
 
   const connection = await ensureBackend(request?.profile)
-  const timeoutMs = resolveTimeoutMs(request?.timeoutMs, DEFAULT_FETCH_TIMEOUT_MS)
+  const timeoutMs = resolveTimeoutMs(request?.timeoutMs,
+    request?.path === '/api/frontier-architect/probe' ? 120000 : DEFAULT_FETCH_TIMEOUT_MS)
   const url = `${connection.baseUrl}${request.path}`
   // OAuth gateways authenticate REST via the HttpOnly session cookie held in
   // the OAuth partition — route through Electron's net stack bound to that
