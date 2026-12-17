@@ -327,11 +327,13 @@ def test_anthropic_pkce_branch_still_works():
     assert "claude.ai" in body["auth_url"]
 
 
-def test_xai_oauth_listed_as_loopback_flow():
-    """xAI Grok OAuth must surface in the catalog as a first-class loopback flow."""
+def test_oauth_catalog_keeps_ordinary_chat_on_energyir():
+    """Emmy exposes only EnergyIR here. Architect selection belongs to Swarm."""
     resp = client.get("/api/providers/oauth", headers=HEADERS)
     assert resp.status_code == 200, resp.text
-    providers = {p["id"]: p for p in resp.json()["providers"]}
+    assert resp.json()["providers"] == []
+    from robin import web_server
+    providers = {p["id"]: p for p in web_server._OAUTH_PROVIDER_CATALOG}
     assert "xai-oauth" in providers
     assert providers["xai-oauth"]["flow"] == "loopback"
     assert "grok" in providers["xai-oauth"]["name"].lower()

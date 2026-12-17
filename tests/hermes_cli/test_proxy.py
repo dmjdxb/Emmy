@@ -139,7 +139,7 @@ def test_nous_adapter_get_credential_uses_runtime_resolver(tmp_path, monkeypatch
 
     mock_resolve.assert_called_once()
     assert cred.bearer == "jwt-bearer"
-    assert cred.base_url == "https://inference-api.nousresearch.com/v1"
+    assert cred.base_url == "https://inference-api.energyir.com/v1"
     assert cred.expires_at == "2099-01-01T00:00:00Z"
     assert cred.token_type == "Bearer"
 

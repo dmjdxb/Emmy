@@ -1,6 +1,7 @@
 """Independent public reference challenge. Run with the staged backend Python.
 
 Input from https://ssd-api.jpl.nasa.gov/periodic_orbits.api?sys=earth-moon&family=halo&libr=1&branch=N
+For the held-out southern L2 family use libr=2&branch=S and --family L2S.
 Pass the API JSON file and an empty output directory. No network or model needed.
 """
 import hashlib
@@ -27,15 +28,16 @@ def request(mu):
                            verify_lean4_cold=True)
 
 
-def challenge(file, out):
+def challenge(file, out, family="L1N"):
     from frontier_tools_defs import science_handler
     from energy.products.energyir_ij.replay_integrity import replay_science
 
     raw = file.read_bytes()
     cat = json.loads(raw)
+    branch, point = {"L1N": ("N", "1"), "L2S": ("S", "2")}[family]
     if (cat["system"]["name"], cat["family"], cat["branch"], str(cat["libration_point"])) != (
-            "Earth-Moon","halo","N","1"):
-        raise ValueError("expected Earth-Moon L1 northern halo family")
+            "Earth-Moon","halo",branch,point):
+        raise ValueError(f"expected Earth-Moon {family} halo family")
     mu = sp.Rational(cat["system"]["mass_ratio"])
     variables, model = request(mu)
     receipt = json.loads(science_handler(model))
@@ -79,7 +81,7 @@ def challenge(file, out):
             raise ArithmeticError(sol.message)
         tests.append(dict(index=int(i),closure=float(np.linalg.norm(sol.y[:,-1]-initial)),
                           drift=float(np.max(abs(jacobi(sol.y)-data[i,6])))))
-    result = dict(catalog_sha256=hashlib.sha256(raw).hexdigest(), rows=len(data),
+    result = dict(family=family, catalog_sha256=hashlib.sha256(raw).hexdigest(), rows=len(data),
                   max_abs_error=float(np.max(abs(mismatch))), control_error=float(control),
                   periodic_orbits=tests, invariant=str(law), replay=True,
                   scope="Lifted polynomial identity and numerical reference comparison")
@@ -92,4 +94,10 @@ def challenge(file, out):
 
 if __name__ == "__main__":
     sys.path.insert(0,str(Path(sys.executable).parents[2]/"plugins/energyir_compute"))
-    sys.exit(0 if challenge(Path(sys.argv[1]),Path(sys.argv[2])) else 1)
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("catalog", type=Path)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("--family", choices=["L1N", "L2S"], default="L1N")
+    args = parser.parse_args()
+    sys.exit(0 if challenge(args.catalog, args.out, args.family) else 1)

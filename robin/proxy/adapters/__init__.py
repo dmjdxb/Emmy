@@ -26,6 +26,8 @@ def get_adapter(name: str) -> UpstreamAdapter:
         ValueError: if ``name`` is not a registered adapter.
     """
     key = (name or "").strip().lower()
+    if key == "energyir":
+        key = "nous"
     if key not in ADAPTERS:
         available = ", ".join(sorted(ADAPTERS)) or "(none)"
         raise ValueError(

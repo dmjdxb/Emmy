@@ -134,7 +134,7 @@ class TestFirecrawlClientConfig:
                 _get_firecrawl_client()
                 mock_fc.assert_called_once_with(
                     api_key="nous-token",
-                    api_url="https://firecrawl-gateway.nousresearch.com",
+                    api_url="https://firecrawl-gateway.energyir.com",
                 )
 
     def test_nous_auth_token_respects_hermes_home_override(self, tmp_path):

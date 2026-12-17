@@ -332,6 +332,8 @@ def _scan_gateway_pids(exclude_pids: set[int], all_profiles: bool = False) -> li
         # ``hermes.exe --profile foo dashboard`` and other CLI subcommands,
         # producing false-positive gateway PIDs (Copilot review).
         "hermes.exe gateway",
+        "emmy.exe gateway",
+        "robin.exe gateway",
         "hermes-gateway.exe",
         "gateway/run.py",
     ]
@@ -2230,21 +2232,17 @@ def _hermes_home_for_target_user(target_home_dir: str) -> str:
       /root/.hermes/profiles/coder     → /home/alice/.hermes/profiles/coder
       /opt/custom-hermes               → /opt/custom-hermes  (kept as-is)
     """
-    current_hermes = get_hermes_home().resolve()
-    current_default = (Path.home() / ".hermes").resolve()
-    target_default = Path(target_home_dir) / ".hermes"
-
-    # Default ~/.hermes → remap to target user's default
-    if current_hermes == current_default:
-        return str(target_default)
-
-    # Profile or subdir of ~/.hermes → preserve the relative structure
-    try:
-        relative = current_hermes.relative_to(current_default)
-        return str(target_default / relative)
-    except ValueError:
-        # Completely custom path (not under ~/.hermes) — keep as-is
-        return str(current_hermes)
+    current = get_hermes_home()
+    # Compare logical paths first. Resolving /home on macOS rewrites the
+    # service account's home through an automount that belongs to the host.
+    for root in (".emmy", ".hermes"):
+        try:
+            suffix = current.relative_to(Path.home() / root)
+        except ValueError:
+            continue
+        if ".." not in suffix.parts:
+            return str(Path(target_home_dir) / root / suffix)
+    return str(current.resolve())
 
 
 def _build_service_path_dirs(project_root: Path | None = None) -> list[str]:

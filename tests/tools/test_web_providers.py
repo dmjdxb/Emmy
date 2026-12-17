@@ -303,11 +303,13 @@ class TestUnconfiguredErrorEnvelopeParity:
         monkeypatch.setattr(web_tools, "_firecrawl_client_config", None, raising=False)
         monkeypatch.setattr(web_tools, "_load_web_config", lambda: {})
 
+        # Even a keyless search plugin can be available. Exercise an empty catalog.
+        monkeypatch.setattr(web_tools, "_get_search_backend", lambda: None)
+        monkeypatch.setattr("agent.web_search_registry.get_active_search_provider", lambda: None)
         result = json.loads(web_tools.web_search_tool("hello world", limit=3))
         assert "error" in result, f"expected top-level 'error' key, got {result}"
-        # ``Error searching web:`` prefix comes from web_tools' top-level except handler
-        assert "Error searching web:" in result["error"]
-        assert "FIRECRAWL_API_KEY" in result["error"]
+        assert result["success"] is False
+        assert "No web search provider configured" in result["error"]
         # No per-result burying
         assert "results" not in result
 
@@ -411,6 +413,9 @@ class TestDispatchersTriggerPluginDiscovery:
                 web_tools, "_load_web_config",
                 lambda: {"extract_backend": "firecrawl"},
             )
+            # Resolve the synthetic URL locally. The offline guard blocks DNS.
+            from unittest.mock import AsyncMock
+            monkeypatch.setattr(web_tools, "async_is_safe_url", AsyncMock(return_value=True))
             # Sanity: registry IS empty before the tool call.
             assert web_search_registry.get_provider("firecrawl") is None
 

@@ -204,7 +204,16 @@ def test_subprocess_killall_hermes_blocked():
 # ──────────────────── pass-through cases (must NOT raise) ──────
 
 
-def test_systemctl_status_passes_through():
+@pytest.fixture
+def systemctl_probe(tmp_path, monkeypatch):
+    # Forward to a benign executable on every OS, never a live manager.
+    stub = tmp_path / "systemctl"
+    stub.write_text("#!/bin/sh\nexit 23\n", encoding="utf-8")
+    stub.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tmp_path) + os.pathsep + os.environ.get("PATH", ""))
+
+
+def test_systemctl_status_passes_through(systemctl_probe):
     """Read-only systemctl probes (status/show/list-units) are fine."""
     # Run with check=False so we don't fail on the gateway's exit code.
     r = subprocess.run(
@@ -213,30 +222,30 @@ def test_systemctl_status_passes_through():
         text=True,
         check=False,
     )
-    assert r is not None  # Did not raise — the guard let it through.
+    assert r.returncode == 23  # Did not raise — the guard let it through.
 
 
-def test_systemctl_show_passes_through():
+def test_systemctl_show_passes_through(systemctl_probe):
     r = subprocess.run(
         ["systemctl", "--user", "show", "hermes-gateway", "--no-pager"],
         capture_output=True,
         text=True,
         check=False,
     )
-    assert r is not None
+    assert r.returncode == 23
 
 
-def test_systemctl_list_units_passes_through():
+def test_systemctl_list_units_passes_through(systemctl_probe):
     r = subprocess.run(
         ["systemctl", "--user", "list-units", "fake-not-real-unit*", "--no-pager"],
         capture_output=True,
         text=True,
         check=False,
     )
-    assert r is not None
+    assert r.returncode == 23
 
 
-def test_systemctl_unrelated_unit_passes_through():
+def test_systemctl_unrelated_unit_passes_through(systemctl_probe):
     """systemctl restart of a non-hermes unit is allowed (we only protect hermes)."""
     # Use --dry-run so we don't actually try to restart anything; just
     # verify the guard doesn't block the call. systemctl supports
@@ -248,7 +257,7 @@ def test_systemctl_unrelated_unit_passes_through():
         text=True,
         check=False,
     )
-    assert r is not None
+    assert r.returncode == 23
 
 
 def test_kill_own_subtree_passes_through():

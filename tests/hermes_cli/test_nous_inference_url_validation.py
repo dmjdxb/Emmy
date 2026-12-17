@@ -32,11 +32,11 @@ from robin.auth import (
 
 class TestValidatorRules:
     def test_allowlisted_https_host_returned(self):
-        url = "https://inference-api.nousresearch.com/v1"
+        url = "https://inference-api.energyir.com/v1"
         assert _validate_nous_inference_url_from_network(url) == url
 
     def test_trailing_slash_stripped(self):
-        url = "https://inference-api.nousresearch.com/v1/"
+        url = "https://inference-api.energyir.com/v1/"
         assert _validate_nous_inference_url_from_network(url) == url.rstrip("/")
 
     def test_attacker_host_rejected(self, caplog):

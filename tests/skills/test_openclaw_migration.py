@@ -862,19 +862,19 @@ def test_rebrand_text_replaces_openclaw_variants():
     assert mod.rebrand_text("I told Open Claw to use dark mode") == "I told Emmy to use dark mode"
     assert mod.rebrand_text("Open-Claw config is great") == "Emmy config is great"
     assert mod.rebrand_text("OPENCLAW uses tools well") == "Emmy uses tools well"
-    # All-lowercase matches → lowercase ``hermes``; this preserves the
-    # real filesystem path ``~/.hermes`` (Emmy home) when rebranding
+    # All-lowercase matches → lowercase ``emmy``; this preserves the
+    # real filesystem path ``~/.emmy`` (Emmy home) when rebranding
     # memory entries that reference ``~/.openclaw`` or ``openclaw`` prose.
-    assert mod.rebrand_text("openclaw should always respond concisely") == "hermes should always respond concisely"
+    assert mod.rebrand_text("openclaw should always respond concisely") == "emmy should always respond concisely"
 
 
 def test_rebrand_text_replaces_legacy_bot_names():
     mod = load_module()
     # Same case-preservation rule as above.
     assert mod.rebrand_text("ClawdBot remembers my timezone") == "Emmy remembers my timezone"
-    assert mod.rebrand_text("clawdbot prefers tabs") == "hermes prefers tabs"
+    assert mod.rebrand_text("clawdbot prefers tabs") == "emmy prefers tabs"
     assert mod.rebrand_text("MoltBot was configured for Spanish") == "Emmy was configured for Spanish"
-    assert mod.rebrand_text("moltbot uses Python") == "hermes uses Python"
+    assert mod.rebrand_text("moltbot uses Python") == "emmy uses Python"
 
 
 def test_rebrand_text_preserves_unrelated_content():
@@ -891,7 +891,7 @@ def test_rebrand_text_handles_multiple_replacements():
 
 def test_rebrand_text_preserves_filesystem_path_casing():
     """Lowercase matches — especially ``.openclaw`` filesystem paths — must
-    rewrite to lowercase ``.hermes`` (the real Emmy home), not the broken
+    rewrite to lowercase ``.emmy`` (the real Emmy home), not the broken
     ``.Emmy``.
 
     Regression test for @versun's OpenClaw-residue feedback: after migration,
@@ -901,12 +901,12 @@ def test_rebrand_text_preserves_filesystem_path_casing():
     """
     mod = load_module()
     assert mod.rebrand_text("config is at ~/.openclaw/config.yaml") == \
-        "config is at ~/.hermes/config.yaml"
-    assert mod.rebrand_text("use .openclaw directory") == "use .hermes directory"
-    assert mod.rebrand_text("Path.home() / '.openclaw'") == "Path.home() / '.hermes'"
+        "config is at ~/.emmy/config.yaml"
+    assert mod.rebrand_text("use .openclaw directory") == "use .emmy directory"
+    assert mod.rebrand_text("Path.home() / '.openclaw'") == "Path.home() / '.emmy'"
     # Sentence with both lowercase path and capitalized prose.
     assert mod.rebrand_text("openclaw config path: ~/.openclaw/") == \
-        "hermes config path: ~/.hermes/"
+        "emmy config path: ~/.emmy/"
 
 
 def test_migrate_memory_rebrands_entries(tmp_path):

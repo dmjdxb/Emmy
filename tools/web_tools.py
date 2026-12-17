@@ -810,6 +810,8 @@ def web_search_tool(query: str, limit: int = 5) -> str:
         Exception: If search fails or API key is not set
     """
     try:
+        if not isinstance(query, str) or not query.strip():
+            return tool_error("Error searching web: a nonempty query is required", success=False)
         limit = int(limit)
     except (TypeError, ValueError):
         limit = 5
@@ -959,6 +961,7 @@ async def web_extract_tool(
         if not safe_urls:
             results = []
         else:
+            _ensure_web_plugins_loaded()
             backend = _get_extract_backend()
 
             # All seven providers (brave-free, ddgs, searxng, exa, parallel,
@@ -968,7 +971,6 @@ async def web_extract_tool(
             # detect coroutine functions and await; sync functions run
             # inline (the policy gate, SSRF re-check, etc. live inside the
             # provider itself for the firecrawl per-URL loop).
-            _ensure_web_plugins_loaded()
             from agent.web_search_registry import (
                 get_active_extract_provider,
                 get_provider as _wsp_get_provider,

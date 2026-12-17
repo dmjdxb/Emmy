@@ -118,7 +118,12 @@ def apply(check_only: bool) -> int:
             continue
         new = text
         for old, repl in REPLACEMENTS:
-            if old in new:
+            if old == "nousresearch.com" and path == REPO / "agent/model_metadata.py":
+                # A legacy routing key is protocol data. Rewriting it creates
+                # a duplicate key and breaks detection of older endpoints.
+                key = '"inference-api.nousresearch.com": "nous"'
+                new = key.join(part.replace(old, repl) for part in new.split(key))
+            elif old in new:
                 new = new.replace(old, repl)
         if new != text:
             changed_files += 1

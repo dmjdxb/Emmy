@@ -361,6 +361,7 @@ class TestVisionDispatchLoopSafety:
         fake_response = _mock_vision_response()
 
         with (
+            patch("tools.vision_tools._is_local_loopback_vision_endpoint", return_value=False),
             patch(
                 "tools.vision_tools.async_call_llm",
                 new_callable=AsyncMock,

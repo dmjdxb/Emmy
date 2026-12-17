@@ -252,7 +252,7 @@ class TestSystemPromptActiveProfile:
         src = Path("agent/system_prompt.py").read_text()
         assert "Active Emmy profile" in src
         assert "cross_profile=True" in src
-        assert "~/.hermes/profiles/" in src
+        assert "~/.emmy/profiles/" in src
         # Both branches present (default and named profile).
         assert "Active Emmy profile: default" in src
         assert "Active Emmy profile: {active_profile}" in src

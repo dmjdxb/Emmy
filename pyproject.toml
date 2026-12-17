@@ -303,7 +303,6 @@ all = [
   "hermes-agent[mcp]",
   "hermes-agent[homeassistant]",
   "hermes-agent[sms]",
-  "hermes-agent[slack]",
   "hermes-agent[acp]",
   "hermes-agent[google]",
   "hermes-agent[web]",

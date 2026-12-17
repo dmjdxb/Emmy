@@ -57,6 +57,10 @@ See **[docs/PRODUCT_BRIEF.md](docs/PRODUCT_BRIEF.md)** for the full architecture
 agent cast, Skills taxonomy, verification ladder, and phased build plan, and
 **[TODO.md](TODO.md)** for the phased build roadmap (Phase 0 → 4).
 
+## Windows installation
+
+For a native Windows installation, review [the PowerShell installer](scripts/install.ps1) and run `./scripts/install.ps1` in PowerShell from the repository root.
+
 ## Status
 
 Founding scaffold. Vision and architecture captured; **no application code yet.**

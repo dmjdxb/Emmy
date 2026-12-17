@@ -344,7 +344,7 @@ class TestSlackNativeSlashes:
         assert "reset" in names
         assert "q" in names
 
-    def test_telegram_parity(self):
+    def test_telegram_parity(self, monkeypatch):
         """Every Telegram bot command must be registerable on Slack too.
 
         This catches the old behavior where Slack users couldn't invoke
@@ -356,6 +356,8 @@ class TestSlackNativeSlashes:
         Slack-reserved built-in commands (e.g. /status) are excluded
         from parity checks since they cannot be registered on Slack.
         """
+        # Compare native commands independently of installed plugins.
+        monkeypatch.setattr("robin.plugins.get_plugin_commands", lambda: {})
         slack_names = {n for n, _d, _h in slack_native_slashes()}
         tg_names = {n for n, _d in telegram_bot_commands()}
         # Some Telegram names have underscores where Slack uses hyphens
@@ -907,6 +909,7 @@ class TestDiscordSkillCmdKeyDispatch:
     """
 
     def test_long_skill_name_retains_cmd_key(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("robin.plugins.get_plugin_commands", lambda: {})
         from unittest.mock import patch
 
         long_name = "this-is-a-very-long-skill-name-that-exceeds-limit"
@@ -1239,6 +1242,7 @@ class TestDiscordSkillCommands:
 
     def test_names_allow_hyphens(self, tmp_path, monkeypatch):
         """Discord names should keep hyphens (unlike Telegram's _ sanitization)."""
+        monkeypatch.setattr("robin.plugins.get_plugin_commands", lambda: {})
         from unittest.mock import patch
 
         fake_skills_dir = str(tmp_path / "skills")
@@ -1264,6 +1268,7 @@ class TestDiscordSkillCommands:
 
     def test_cap_enforcement(self, tmp_path, monkeypatch):
         """Entries beyond max_slots should be hidden."""
+        monkeypatch.setattr("robin.plugins.get_plugin_commands", lambda: {})
         from unittest.mock import patch
 
         fake_skills_dir = str(tmp_path / "skills")
@@ -1358,6 +1363,7 @@ class TestDiscordSkillCommands:
 
     def test_description_truncated_at_100_chars(self, tmp_path, monkeypatch):
         """Descriptions exceeding 100 chars should be truncated."""
+        monkeypatch.setattr("robin.plugins.get_plugin_commands", lambda: {})
         from unittest.mock import patch
 
         fake_skills_dir = str(tmp_path / "skills")
@@ -1719,6 +1725,18 @@ class TestPluginCommandEnumeration:
         })
         names = {name for name, _desc in telegram_bot_commands()}
         assert "background_job" not in names
+
+    def test_scientific_commands_survive_native_slash_limit(self, monkeypatch):
+        names = ["compute", "compute-auto", "persistent-swarm", "decide"]
+        self._patch_plugin_commands(monkeypatch, {
+            name: {"description": "Scientific tool"} for name in names
+        })
+        assert len(slack_native_slashes()) <= 50
+        routed = slack_subcommand_map()
+        telegram = dict(telegram_bot_commands())
+        for name in names:
+            assert routed[name] == "/" + name
+            assert name.replace("-", "_") in telegram
 
     def test_plugin_command_appears_in_slack_subcommand_map(self, monkeypatch):
         """/hermes metricas must route through the Slack subcommand map."""

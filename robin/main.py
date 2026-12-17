@@ -7302,7 +7302,10 @@ def _desktop_packaged_executable(desktop_dir: Path) -> Optional[Path]:
     """Return the current platform's unpacked Electron app executable."""
     release_dir = desktop_dir / "release"
     if sys.platform == "darwin":
-        candidates = list(release_dir.glob("mac*/Robin.app/Contents/MacOS/Robin"))
+        candidates = [
+            path for name in ("Emmy", "Robin")
+            for path in sorted(release_dir.glob(f"mac*/{name}.app/Contents/MacOS/{name}"))
+        ]
     elif sys.platform == "win32":
         candidates = [
             release_dir / "win-unpacked" / "Emmy.exe",
@@ -8916,7 +8919,7 @@ def _format_concurrent_instances_message(
     lines.append(f"  Updating now would fail to overwrite {shim} because")
     lines.append("  Windows blocks REPLACE on a running executable.")
     lines.append("")
-    lines.append("  Close Emmy, exit any open `hermes` REPLs, and")
+    lines.append("  Close Emmy Desktop, exit any open `hermes` REPLs, and")
     lines.append("  stop the gateway (`hermes gateway stop`) before retrying.")
     lines.append("")
     if matches:
@@ -9310,7 +9313,7 @@ def _verify_core_dependencies_installed(
             applicable.append(name)
             continue
         try:
-            if marker.evaluate():  # type: ignore[union-attr]
+            if marker.evaluate(environment={"sys_platform": sys.platform}):  # type: ignore[union-attr]
                 applicable.append(name)
         except Exception:
             applicable.append(name)

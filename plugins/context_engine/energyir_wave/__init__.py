@@ -283,6 +283,7 @@ class EnergyIRWaveContextEngine(ContextEngine):
             self.threshold_tokens = int(self.context_length * self.threshold_percent)
 
     def _reset_fit(self) -> None:
+        self._context_probed = False
         self.last_real_prompt_tokens = 0
         self.last_rough_tokens_when_real_prompt_fit = 0
         self.last_compression_rough_tokens = 0

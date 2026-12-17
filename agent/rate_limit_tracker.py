@@ -192,7 +192,9 @@ def format_rate_limit_display(state: RateLimitState) -> str:
     else:
         freshness = f"{_fmt_seconds(age)} ago"
 
-    provider_label = state.provider.title() if state.provider else "Provider"
+    provider_label = (state.provider or "Provider").title()
+    if (state.provider or "").lower() in {"nous", "energyir"}:
+        provider_label = "EnergyIR"
 
     lines = [
         f"{provider_label} Rate Limits (captured {freshness}):",

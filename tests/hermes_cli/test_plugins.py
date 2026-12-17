@@ -840,17 +840,17 @@ class TestPluginToolVisibility:
         from model_tools import get_tool_definitions
 
         # Plugin tools are included when their toolset is explicitly enabled
-        tools = get_tool_definitions(enabled_toolsets=["terminal", "plugin_vis_plugin"], quiet_mode=True)
+        tools = get_tool_definitions(skip_tool_search_assembly=True, enabled_toolsets=["terminal", "plugin_vis_plugin"], quiet_mode=True)
         tool_names = [t["function"]["name"] for t in tools]
         assert "vis_tool" in tool_names
 
         # Plugin tools are excluded when only other toolsets are enabled
-        tools2 = get_tool_definitions(enabled_toolsets=["terminal"], quiet_mode=True)
+        tools2 = get_tool_definitions(skip_tool_search_assembly=True, enabled_toolsets=["terminal"], quiet_mode=True)
         tool_names2 = [t["function"]["name"] for t in tools2]
         assert "vis_tool" not in tool_names2
 
         # Plugin tools are included when no toolset filter is active (all enabled)
-        tools3 = get_tool_definitions(quiet_mode=True)
+        tools3 = get_tool_definitions(skip_tool_search_assembly=True, quiet_mode=True)
         tool_names3 = [t["function"]["name"] for t in tools3]
         assert "vis_tool" in tool_names3
 

@@ -85,25 +85,8 @@ def _is_alive_like_dispatcher(pid: int) -> bool:
     /proc/<pid>/status for State: Z. We replicate that here so a clean
     os._exit followed by zombie-state is correctly counted as dead.
     """
-    if pid <= 0:
-        return False
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    if sys.platform == "linux":
-        try:
-            with open(f"/proc/{pid}/status") as f:
-                for line in f:
-                    if line.startswith("State:"):
-                        if "Z" in line.split(":", 1)[1]:
-                            return False
-                        break
-        except (FileNotFoundError, PermissionError, OSError):
-            pass
-    return True
+    from robin.kanban_db import _pid_alive
+    return _pid_alive(pid)
 
 
 def _spawn_synthetic(env_overrides: dict) -> subprocess.Popen:

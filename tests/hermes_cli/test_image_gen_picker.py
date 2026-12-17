@@ -169,7 +169,9 @@ class TestConfigPrompt:
         monkeypatch.setenv("HERMES_HOME", str(tmp_path))
         monkeypatch.delenv("FAL_KEY", raising=False)
 
-        image_gen_registry.register_provider(_FakeProvider("unavail-img", available=False))
+        monkeypatch.setattr("robin.plugins._ensure_plugins_discovered", lambda: None)
+        monkeypatch.setattr(tools_config, "fal_key_is_configured", lambda: False)
+        monkeypatch.setattr(image_gen_registry, "list_providers", lambda: [_FakeProvider("unavail-img", available=False)])
 
         assert tools_config._toolset_needs_configuration_prompt("image_gen", {}) is True
 

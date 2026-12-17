@@ -108,7 +108,12 @@ for source, stem in [
     )
     os.replace(str(dest) + ".part", dest)
 for folder in [site, agent]:
-    for module in ("robin/config.py", "robin/models.py", "agent/auxiliary_client.py",
+    for module in ("agent/anthropic_adapter.py", "agent/rate_limit_tracker.py",
+                   "gateway/platforms/bluebubbles.py", "hermes_logging.py",
+                   "robin/gateway.py", "robin/main.py", "robin/model_switch.py",
+                   "robin/providers.py", "robin/proxy/adapters/__init__.py",
+                   "tools/tool_search.py", "tools/web_tools.py",
+                   "robin/config.py", "robin/models.py", "agent/auxiliary_client.py",
                    "agent/model_metadata.py", "agent/image_routing.py",
                    "gateway/platforms/base.py", "plugins/platforms/discord/adapter.py",
                    "robin/web_server.py", "robin/model_catalog.py", "plugins/context_engine/energyir_wave/__init__.py", "tui_gateway/server.py", "robin/tools_config.py", "toolsets.py"):

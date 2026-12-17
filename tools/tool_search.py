@@ -30,6 +30,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import os
 import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Tuple
@@ -176,6 +177,10 @@ def is_deferrable_tool_name(name: str) -> bool:
     even when their toolset is technically plugin-provided (this protects
     against accidental shadowing).
     """
+    # A scoped worker must see its lifecycle actions and the system prompt
+    # built from them. This does not grant tools filtered out by the registry.
+    if name.startswith("kanban_") and os.environ.get("HERMES_KANBAN_TASK"):
+        return False
     if name in BRIDGE_TOOL_NAMES:
         return False
     if name in _core_tool_names():

@@ -831,7 +831,7 @@ def _read_claude_code_credentials_from_keychain() -> Optional[Dict[str, Any]]:
         return None
 
     raw = result.stdout.strip()
-    if not raw:
+    if not isinstance(raw, (str, bytes, bytearray)) or not raw:
         return None
 
     try:
@@ -840,7 +840,7 @@ def _read_claude_code_credentials_from_keychain() -> Optional[Dict[str, Any]]:
         logger.debug("Keychain: credentials payload is not valid JSON")
         return None
 
-    oauth_data = data.get("claudeAiOauth")
+    oauth_data = data.get("claudeAiOauth") if isinstance(data, dict) else None
     if oauth_data and isinstance(oauth_data, dict):
         access_token = oauth_data.get("accessToken", "")
         if access_token:
