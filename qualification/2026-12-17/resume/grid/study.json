@@ -1,0 +1,75 @@
+{
+  "levels": [
+    {
+      "h": 0.105,
+      "leading_edge_spacing": 0.017499999999999998,
+      "positivity_updates": 0,
+      "rejected_rk2_trials": 0,
+      "minimum_cfl": 0.42,
+      "c11_source_sha256": "71326cfd9d746bb480fb9c5e019c47a3426e9ff36990c5bd21c00eee982c2a70",
+      "wall_cp_change_rms": 0.04968585118559226,
+      "wall_cp_change_steps": [
+        2160,
+        2400
+      ],
+      "cells": 15451,
+      "matched": 271,
+      "pressure_rmse": 0.24434629950310197,
+      "relative_minimum_rms": 0.10027154585766296,
+      "adjusted": 0.10227154585766296,
+      "within_pressure_limit": false,
+      "density_residual_ratio": 0.00879048086700846,
+      "intergrid_rmse": null
+    },
+    {
+      "h": 0.08,
+      "leading_edge_spacing": 0.013333333333333332,
+      "positivity_updates": 0,
+      "rejected_rk2_trials": 0,
+      "minimum_cfl": 0.42,
+      "c11_source_sha256": "71326cfd9d746bb480fb9c5e019c47a3426e9ff36990c5bd21c00eee982c2a70",
+      "wall_cp_change_rms": 0.06717426638777602,
+      "wall_cp_change_steps": [
+        2160,
+        2400
+      ],
+      "cells": 23425,
+      "matched": 271,
+      "pressure_rmse": 0.20466597494772942,
+      "relative_minimum_rms": 0.12046095694079904,
+      "adjusted": 0.12246095694079905,
+      "within_pressure_limit": false,
+      "density_residual_ratio": 0.011076720063516747,
+      "intergrid_rmse": 0.18627254415511116
+    },
+    {
+      "h": 0.06,
+      "leading_edge_spacing": 0.009999999999999998,
+      "positivity_updates": 0,
+      "rejected_rk2_trials": 0,
+      "minimum_cfl": 0.42,
+      "c11_source_sha256": "71326cfd9d746bb480fb9c5e019c47a3426e9ff36990c5bd21c00eee982c2a70",
+      "wall_cp_change_rms": 0.08319790153655257,
+      "wall_cp_change_steps": [
+        2160,
+        2400
+      ],
+      "cells": 35808,
+      "matched": 271,
+      "pressure_rmse": 0.17834191196263294,
+      "relative_minimum_rms": 0.12324882648682636,
+      "adjusted": 0.12524882648682636,
+      "within_pressure_limit": false,
+      "density_residual_ratio": 0.021233730665162223,
+      "intergrid_rmse": 0.193030050280079
+    }
+  ],
+  "steps": 2400,
+  "cfl": 0.42,
+  "validated": false,
+  "refinement_contraction": [
+    1.0362775209605812
+  ],
+  "finest_pair_within_pressure_limit": false,
+  "scope": "Wing spacing sensitivity at fixed iteration count. No grid independence claim."
+}

@@ -1,0 +1,58 @@
+{
+  "family": "L1N",
+  "catalog_sha256": "a9ebe69b2db5b0bd8fd7e17d69e2d2f7d82c9e5e7b3f5d846dfa1f27f08b7bfa",
+  "rows": 5731,
+  "max_abs_error": 5.773159728050814e-15,
+  "control_error": 0.008714559771272072,
+  "periodic_orbits": [
+    {
+      "index": 0,
+      "closure": 1.1053081955295034e-10,
+      "drift": 2.0626889085662015e-11
+    },
+    {
+      "index": 716,
+      "closure": 1.13179811582686e-10,
+      "drift": 1.4520606939072422e-11
+    },
+    {
+      "index": 1432,
+      "closure": 1.6371112078778985e-10,
+      "drift": 9.983791571244183e-12
+    },
+    {
+      "index": 2148,
+      "closure": 7.450731728011114e-11,
+      "drift": 7.490674747145931e-12
+    },
+    {
+      "index": 2865,
+      "closure": 3.626890280664135e-11,
+      "drift": 5.24869037121789e-12
+    },
+    {
+      "index": 3581,
+      "closure": 1.2361301151331722e-11,
+      "drift": 1.2499334900439862e-11
+    },
+    {
+      "index": 4297,
+      "closure": 5.750971168879674e-12,
+      "drift": 4.919620266718994e-12
+    },
+    {
+      "index": 5013,
+      "closure": 1.9235760026073285e-12,
+      "drift": 1.8784973576657649e-13
+    },
+    {
+      "index": 5730,
+      "closure": 2.9746422942609095e-11,
+      "drift": 2.708944180085382e-14
+    }
+  ],
+  "invariant": "24696235359759399*r/12500000000000000 + 303764640240601*s/12500000000000000 - u**2 - v**2 - w**2 + x**2 + y**2",
+  "replay": true,
+  "scope": "Lifted polynomial identity and numerical reference comparison",
+  "passed": true
+}

@@ -1,4 +1,71 @@
-# Emmy scientific qualification update • 17 December 2026
+# Scientific release follow-up • 17 December 2026
+
+**Release remains on hold.** These results supersede the corresponding entries in the earlier record. No existing project files were deleted for space. The Mac had recovered to 12 GiB free at startup. The 8 GiB Swarm reserve stayed active. No second model, paid API call, Apple submission or release job was started.
+
+The detailed data and pressure charts are in [the follow-up evidence directory](qualification/2026-12-17/resume/README.md).
+
+**ONERA remains open.** The best adjusted error was 7.37% on 23,620 cells. The finer grid scored 7.75%. Both exceed 4.5%.
+
+## Regression and scientific checks
+
+- Six Persistent Swarm tests passed twice, including the rebuilt backend. All three previously paused cross-scale campaigns completed. The checks covered pause and restart with Lean, conditional reduction, the low-space guard, persistence of both numerical artifacts and detection of tampering. A numerical result retains its numerical verdict.
+- The E₈ route now finds shortest paths in the eight-generator graph for doubled roots of squared norm eight. It checks input membership and replays the resulting word. The general MathIR solver continues to handle other lattice points. Nine new tests passed. All 28,680 unordered pairs passed a separate integer replay and the standalone comparison.
+- The rebuilt backend passed 69 integrity, 44 routing, 15 extended, 35 Wave, 18 PhysIR and 600 Z3 checks. These sets overlap. All 40 focused desktop integration checks passed. The wider 151-file replay figures below are from the earlier run.
+- Historical geometry remains 50/75 and historical Decide 62/85. The supplied-model geometry suite passed 75/75 and the reviewed decision suite passed 85/85. The reviewed obligations include appropriate refusals where evidence is missing. The original failures remain visible. ContractNLI evidence retrieval again found 1,153 of 1,188 annotated answers in the top three against BM25's 872.
+- A separate 48-digit decimal calculation checked all 7,266 JPL catalogue rows. Maximum absolute discrepancies were 5.66 × 10⁻¹⁵ for L1N and 5.64 × 10⁻¹⁵ for L2S. Human review remains open. The review ZIP contains the original inputs, a standard-library replay and a blank assessment form.
+
+## Wind-tunnel comparison
+
+The old C implementation averaged gradients across adjacent cells. It omitted the correction needed to reproduce the difference in cell values along their connecting line. In two analytic shear cases it predicted zero viscous change where the expected changes were −0.010 and −0.008. The correction preserves affine fields. All three analytic tests passed. The last density residual now corresponds to the accepted state. The report also records the RMS change in wall pressure over the last tenth of the solve, weighted by face area.
+
+All cases sampled the 271 NASA Glenn Test 2308 taps. The adjusted score is the RMS difference of the seven station pressure minima divided by the mean absolute experimental minimum, plus 0.002. The strict requirement remains under 4.5%. Pressure RMSE and wall change are in absolute pressure coefficient units.
+
+| Solver and settings | Cells | Steps | Pressure RMSE | Adjusted score | Late wall change |
+|---|---:|---:|---:|---:|---:|
+| Earlier kernel, CFL 0.60 | 75,098 | 4,800 | 0.13102 | 9.74% | Unrecorded |
+| Corrected, CFL 0.42 | 15,451 | 2,400 | 0.24435 | 10.23% | 0.04969 |
+| Corrected, CFL 0.42 | 23,425 | 2,400 | 0.20467 | 12.25% | 0.06717 |
+| Corrected, CFL 0.42 | 35,808 | 2,400 | 0.17834 | 12.52% | 0.08320 |
+| Emmy tool, CFL 0.80 | 35,808 | 5,000 | 0.15123 | 10.24% | 0.00682 |
+| Larger outer domain, initial CFL 0.80 | 36,151 | 5,000 | 0.14935 | 7.75% | 0.00687 |
+
+The longer Emmy run reduced the pressure error and still missed the target. At 20% span the predicted minimum was −0.851 against a measured −1.069. Enlarging the outer box also changed its mesh spacing. This sensitivity check cannot isolate the cause. The review script checked the original values and coordinates for all 2,168 comparisons across eight runs. It rejected a changed measurement, a nonfinite prediction, a changed pressure and a wrong surface.
+
+The corrected grid sequence had inter-grid RMSE of 0.18627 and 0.19303, a ratio of 1.036. There is no demonstrated grid convergence. The correction resolved a known flux defect and did not resolve the pressure error. The 75,098-cell result is outside that sequence. The next comparison needs iteratively settled traces on each grid and a separate physical reference solver. The previous 1.38085% Poisson result is unrelated.
+
+### Larger domain at 5,000 steps
+
+The additional comparison used the same box, outer spacing, initial CFL of 0.80 and numerical kernel at each resolution. The three wing spacings were 0.105, 0.08 and 0.06 m. The finest row is the same larger-domain result as above.
+
+| Cells | Pressure RMSE | Adjusted score | Late wall change | Minimum CFL |
+|---|---:|---:|---:|---:|
+| 16,018 | 0.26019 | 10.32% | 0.00339 | 0.80 |
+| 23,620 | 0.18779 | 7.37% | 0.00398 | 0.80 |
+| 36,151 | 0.14935 | 7.75% | 0.00687 | 0.80 |
+
+The successive curve differences were 0.22161 and 0.17242. Their ratio was 0.778. None of these runs met the pressure gate. No grid independence or independent specialist validation is claimed. PhysIR commit 32d31bfa adds the command-line reproduction option and a test without changing the solver used in the archive.
+
+## Energy and packaging
+
+Six alternating trials per method used whole-machine counters with the hidden-state HTTP tap off. Geometry's median elapsed time fell from 3.54 s in the prior run to 1.17 s. Background consumption varies between runs. Neither comparison supports the historical multipliers.
+
+| Method | Median seconds | CPU J | GPU J | DRAM J |
+|---|---:|---:|---:|---:|
+| Geometry including certificate replay | 1.172 | 7.833 | 0.173 | 1.218 |
+| Root table with replay, construction excluded | 0.548 | 3.765 | 0.048 | 0.588 |
+| Decide | 2.961 | 23.393 | 2.606 | 3.752 |
+| BM25 | 1.924 | 13.776 | 0.917 | 2.225 |
+
+The corrected C kernel is compiled during Emmy staging. The packaged interpreter loaded it with subprocess helpers blocked. A private backend archive passed extraction under the existing Electron bootstrap code in simulated resources, profile preservation, reuse, corrupted-digest rejection, module comparisons and isolated backend tests. The archive SHA-256 is `327e72c62db18c665c5bbdfa42c09e3eb23a86f5b970fb9f526dea5efbc09e64`.
+
+The previous Mac app and disk image passed signature checks and lacked stapled tickets. Gatekeeper rejected the app. A signed and notarized build of the updated candidate and clean graphical installation acceptance are outstanding. GitHub listed the five Apple secret names. Their validity remains untested. The repository did not list the private engine token, staging flag or five source revision variables. The tested source commits are recorded in `qualification/2026-12-17/resume/sources.json`. No credentials were copied or changed.
+
+---
+
+
+# Earlier qualification update • 17 December 2026
+
+The disk pause, earlier energy observations and installation status below are historical. See the follow-up at the start of this report.
 
 **Release remains on hold.** This update supersedes the earlier run counts below. No installer was published or installed. The backend profile is configured for one resident `qwen36_v12_winner_crystal` for local inference. The external Architect remains a limited Swarm proposal route. The offline tests do not start a model, call a provider or modify the user's budget.
 

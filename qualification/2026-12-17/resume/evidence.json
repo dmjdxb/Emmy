@@ -1,0 +1,162 @@
+{
+  "release_ready": false,
+  "independent_review": "pending",
+  "deep_campaign": "6 passed including 3 previously paused",
+  "actual_desktop_install": "pending",
+  "candidate_backend_sha256": "327e72c62db18c665c5bbdfa42c09e3eb23a86f5b970fb9f526dea5efbc09e64",
+  "new_backend_offline_bootstrap": "passed in simulated resources",
+  "prior_installer_gatekeeper": "rejected",
+  "focused": 40,
+  "integrity": 69,
+  "extended": 15,
+  "wave": 35,
+  "routes": 44,
+  "physir": 18,
+  "flux": 3,
+  "root_route": 9,
+  "z3": 600,
+  "roots": {
+    "roots": 240,
+    "pairs": 28680,
+    "standalone_wrong": 0,
+    "standalone_wrong_proved": 0,
+    "developer_unproved": 0,
+    "developer_bad_word": 0,
+    "developer_exception": 0
+  },
+  "geometry": {
+    "legacy": 50,
+    "supplied": 75,
+    "total": 75
+  },
+  "decide": {
+    "legacy": 62,
+    "reviewed": 85,
+    "total": 85
+  },
+  "sources": {
+    "ENERGYIR_SHA": "5dc9053acab659c3c0077220f5a9a370d3b8a175",
+    "ENERGYIR_WAVE_SHA": "d533cd6873be97101079d9fad6aeb03a272b7eda",
+    "MATHIR_SHA": "610df47c94a6cedbdea6effba15a45de9c7fa60a",
+    "CAUSA_ENGINE_SHA": "97218244a1eeb7356718da6cb3ecbbdb1df27115",
+    "PHYSIR_SHA": "81fbf8203d9fbdea6c4ac325b72074e33b66c3c0",
+    "EMMY_SOURCE": "0a521635956fa18eb7fb5fe5ed64b0133703354d"
+  },
+  "onera": {
+    "L1N": {
+      "rows": 5731,
+      "maximum_absolute_discrepancy": "5.66195953499348113664482221377058E-15"
+    },
+    "L2S": {
+      "rows": 1535,
+      "maximum_absolute_discrepancy": "5.63650754651230158161610406862880E-15"
+    },
+    "earlier_kernel": {
+      "cells": 75098,
+      "adjusted": 0.09739454915154935,
+      "curve": 0.13102104361698147,
+      "under_limit": false,
+      "intergrid": null
+    },
+    "desktop_long_run": {
+      "cells": 35808,
+      "adjusted": 0.10241466729807952,
+      "curve": 0.15122688717011443,
+      "under_limit": false,
+      "intergrid": null
+    },
+    "wide_grid": [
+      {
+        "cells": 16018,
+        "adjusted": 0.1031631729709601,
+        "curve": 0.26018748714457074,
+        "under_limit": false,
+        "intergrid": null,
+        "minimum_cfl": 0.8,
+        "late_pressure_change": 0.0033884222645235817
+      },
+      {
+        "cells": 23620,
+        "adjusted": 0.07369610437634544,
+        "curve": 0.18779123917328425,
+        "under_limit": false,
+        "intergrid": 0.2216069785438349,
+        "minimum_cfl": 0.8,
+        "late_pressure_change": 0.003982831585363458
+      },
+      {
+        "cells": 36151,
+        "adjusted": 0.07747725969284223,
+        "curve": 0.14935078366731327,
+        "under_limit": false,
+        "intergrid": 0.172417432298401,
+        "minimum_cfl": 0.8,
+        "late_pressure_change": 0.006865342929499807
+      }
+    ],
+    "wide_intergrid_ratio": 0.7780325034497776,
+    "current_kernel": [
+      {
+        "cells": 15451,
+        "adjusted": 0.10227154585766296,
+        "curve": 0.24434629950310197,
+        "under_limit": false,
+        "intergrid": null
+      },
+      {
+        "cells": 23425,
+        "adjusted": 0.12246095694079906,
+        "curve": 0.20466597494772945,
+        "under_limit": false,
+        "intergrid": 0.18627254415511116
+      },
+      {
+        "cells": 35808,
+        "adjusted": 0.12524882648682636,
+        "curve": 0.17834191196263294,
+        "under_limit": false,
+        "intergrid": 0.19303005028007897
+      }
+    ],
+    "intergrid_ratio": 1.036277520960581
+  },
+  "onera_validated": false,
+  "trial_medians": {
+    "orbit": {
+      "geometry": {
+        "seconds": 1.1723692710511386,
+        "joules": {
+          "CPU Energy": 7.833,
+          "GPU Energy": 0.172808126,
+          "DRAM": 1.218
+        }
+      },
+      "precomputed_root_paths": {
+        "seconds": 0.5480582503369078,
+        "joules": {
+          "CPU Energy": 3.7649999999999997,
+          "GPU Energy": 0.048391760000000006,
+          "DRAM": 0.5880000000000001
+        }
+      }
+    },
+    "retrieval": {
+      "decide": {
+        "seconds": 2.9611736250808463,
+        "joules": {
+          "CPU Energy": 23.393,
+          "GPU Energy": 2.6056765135,
+          "DRAM": 3.7515
+        }
+      },
+      "bm25": {
+        "seconds": 1.9240382293937728,
+        "joules": {
+          "CPU Energy": 13.776,
+          "GPU Energy": 0.9167025040000001,
+          "DRAM": 2.2245
+        }
+      }
+    }
+  }
+}

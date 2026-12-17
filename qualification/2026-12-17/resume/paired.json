@@ -1,0 +1,602 @@
+{
+  "scope": "Whole-machine channel deltas, no attribution or byte counts. Warmed runs. Both root methods include witness replay, lookup excludes table construction. Retrieval includes ingestion. Decide may do extra work. No IJ tap.",
+  "dataset_sha256": "e03fc77bbf8b53e2976a250e81d8a294bc3d5e5fb014521e477dee9340d6287b",
+  "orbit": {
+    "operations_per_method_per_trial": 28680,
+    "medians": {
+      "geometry": {
+        "seconds": 1.1723692710511386,
+        "joules": {
+          "CPU Energy": 7.833,
+          "GPU Energy": 0.172808126,
+          "DRAM": 1.218
+        }
+      },
+      "precomputed_root_paths": {
+        "seconds": 0.5480582503369078,
+        "joules": {
+          "CPU Energy": 3.7649999999999997,
+          "GPU Energy": 0.048391760000000006,
+          "DRAM": 0.5880000000000001
+        }
+      }
+    },
+    "trials": [
+      {
+        "geometry": {
+          "seconds": 1.1656006670091301,
+          "raw": {
+            "CPU Energy": [
+              8101,
+              "mJ"
+            ],
+            "GPU Energy": [
+              215674449,
+              "nJ"
+            ],
+            "DRAM": [
+              1399,
+              "mJ"
+            ]
+          },
+          "joules": {
+            "CPU Energy": 8.101,
+            "GPU Energy": 0.21567444900000002,
+            "DRAM": 1.399
+          }
+        },
+        "precomputed_root_paths": {
+          "seconds": 0.5455471251625568,
+          "raw": {
+            "CPU Energy": [
+              3771,
+              "mJ"
+            ],
+            "GPU Energy": [
+              54151836,
+              "nJ"
+            ],
+            "DRAM": [
+              626,
+              "mJ"
+            ]
+          },
+          "joules": {
+            "CPU Energy": 3.771,
+            "GPU Energy": 0.054151836,
+            "DRAM": 0.626
+          }
+        }
+      },
+      {
+        "precomputed_root_paths": {
+          "seconds": 0.5452691668178886,
+          "raw": {
+            "CPU Energy": [
+              3759,
+              "mJ"
+            ],
+            "GPU Energy": [
+              139017139,
+              "nJ"
+            ],
+            "DRAM": [
+              688,
+              "mJ"
+            ]
+          },
+          "joules": {
+            "CPU Energy": 3.759,
+            "GPU Energy": 0.139017139,
+            "DRAM": 0.6880000000000001
+          }
+        },
+        "geometry": {
+          "seconds": 1.1904397499747574,
+          "raw": {
+            "CPU Energy": [
+              8744,
+              "mJ"
+            ],
+            "GPU Energy": [
+              416441419,
+              "nJ"
+            ],
+            "DRAM": [
+              1550,
+              "mJ"
+            ]
+          },
+          "joules": {
+            "CPU Energy": 8.744,
+            "GPU Energy": 0.41644141900000003,
+            "DRAM": 1.55
+          }
+        }
+      },
+      {
+        "geometry": {
+          "seconds": 1.1801846669986844,
+          "raw": {
+            "CPU Energy": [
+              8529,
+              "mJ"
+            ],
+            "GPU Energy": [
+              315029006,
+              "nJ"
+            ],
+            "DRAM": [
+              1352,
+              "mJ"
+            ]
+          },
+          "joules": {
+            "CPU Energy": 8.529,
+            "GPU Energy": 0.315029006,
+            "DRAM": 1.352
+          }
+        },
+        "precomputed_root_paths": {
+          "seconds": 0.5474625418428332,
+          "raw": {
+            "CPU Energy": [
+              3825,
+              "mJ"
+            ],
+            "GPU Energy": [
+              71503022,
+              "nJ"
+            ],
+            "DRAM": [
+              552,
+              "mJ"
+            ]
+          },
+          "joules": {
+            "CPU Energy": 3.825,
+            "GPU Energy": 0.071503022,
+            "DRAM": 0.552
+          }
+        }
+      },
+      {
+        "precomputed_root_paths": {
+          "seconds": 0.558747666887939,
+          "raw": {
+            "CPU Energy": [
+              3674,
+              "mJ"
+            ],
+            "GPU Energy": [
+              0,
+              "nJ"
+            ],
+            "DRAM": [
+              435,
+              "mJ"
+            ]
+          },
+          "joules": {
+            "CPU Energy": 3.674,
+            "GPU Energy": 0.0,
+            "DRAM": 0.435
+          }
+        },
+        "geometry": {
+          "seconds": 1.1695687922183424,
+          "raw": {
+            "CPU Energy": [
+              7565,
+              "mJ"
+            ],
+            "GPU Energy": [
+              129941803,
+              "nJ"
+            ],
+            "DRAM": [
+              1084,
+              "mJ"
+            ]
+          },
+          "joules": {
+            "CPU Energy": 7.565,
+            "GPU Energy": 0.129941803,
+            "DRAM": 1.084
+          }
+        }
+      },
+      {
+        "geometry": {
+          "seconds": 1.1693406249396503,
+          "raw": {
+            "CPU Energy": [
+              7529,
+              "mJ"
+            ],
+            "GPU Energy": [
+              15892391,
+              "nJ"
+            ],
+            "DRAM": [
+              970,
+              "mJ"
+            ]
+          },
+          "joules": {
+            "CPU Energy": 7.529,
+            "GPU Energy": 0.015892391000000002,
+            "DRAM": 0.97
+          }
+        },
+        "precomputed_root_paths": {
+          "seconds": 0.5486539588309824,
+          "raw": {
+            "CPU Energy": [
+              3649,
+              "mJ"
+            ],
+            "GPU Energy": [
+              346763,
+              "nJ"
+            ],
+            "DRAM": [
+              439,
+              "mJ"
+            ]
+          },
+          "joules": {
+            "CPU Energy": 3.649,
+            "GPU Energy": 0.00034676300000000004,
+            "DRAM": 0.439
+          }
+        }
+      },
+      {
+        "precomputed_root_paths": {
+          "seconds": 0.5501218340359628,
+          "raw": {
+            "CPU Energy": [
+              4934,
+              "mJ"
+            ],
+            "GPU Energy": [
+              42631684,
+              "nJ"
+            ],
+            "DRAM": [
+              624,
+              "mJ"
+            ]
+          },
+          "joules": {
+            "CPU Energy": 4.934,
+            "GPU Energy": 0.042631684,
+            "DRAM": 0.624
+          }
+        },
+        "geometry": {
+          "seconds": 1.1751697498839349,
+          "raw": {
+            "CPU Energy": [
+              7464,
+              "mJ"
+            ],
+            "GPU Energy": [
+              313699,
+              "nJ"
+            ],
+            "DRAM": [
+              983,
+              "mJ"
+            ]
+          },
+          "joules": {
+            "CPU Energy": 7.464,
+            "GPU Energy": 0.000313699,
+            "DRAM": 0.983
+          }
+        }
+      }
+    ]
+  },
+  "retrieval": {
+    "operations_per_method_per_trial": 2091,
+    "medians": {
+      "decide": {
+        "seconds": 2.9611736250808463,
+        "joules": {
+          "CPU Energy": 23.393,
+          "GPU Energy": 2.6056765135,
+          "DRAM": 3.7515
+        }
+      },
+      "bm25": {
+        "seconds": 1.9240382293937728,
+        "joules": {
+          "CPU Energy": 13.776,
+          "GPU Energy": 0.9167025040000001,
+          "DRAM": 2.2245
+        }
+      }
+    },
+    "trials": [
+      {
+        "decide": {
+          "seconds": 2.939487792085856,
+          "raw": {
+            "CPU Energy": [
+              22040,
+              "mJ"
+            ],
+            "GPU Energy": [
+              545423438,
+              "nJ"
+            ],
+            "DRAM": [
+              3633,
+              "mJ"
+            ]
+          },
+          "joules": {
+            "CPU Energy": 22.04,
+            "GPU Energy": 0.545423438,
+            "DRAM": 3.633
+          }
+        },
+        "bm25": {
+          "seconds": 1.923428833950311,
+          "raw": {
+            "CPU Energy": [
+              14365,
+              "mJ"
+            ],
+            "GPU Energy": [
+              980883468,
+              "nJ"
+            ],
+            "DRAM": [
+              2469,
+              "mJ"
+            ]
+          },
+          "joules": {
+            "CPU Energy": 14.365,
+            "GPU Energy": 0.980883468,
+            "DRAM": 2.469
+          }
+        }
+      },
+      {
+        "bm25": {
+          "seconds": 1.914460124913603,
+          "raw": {
+            "CPU Energy": [
+              13187,
+              "mJ"
+            ],
+            "GPU Energy": [
+              405749810,
+              "nJ"
+            ],
+            "DRAM": [
+              1980,
+              "mJ"
+            ]
+          },
+          "joules": {
+            "CPU Energy": 13.187,
+            "GPU Energy": 0.40574981000000004,
+            "DRAM": 1.98
+          }
+        },
+        "decide": {
+          "seconds": 2.9990912918001413,
+          "raw": {
+            "CPU Energy": [
+              24746,
+              "mJ"
+            ],
+            "GPU Energy": [
+              3145160063,
+              "nJ"
+            ],
+            "DRAM": [
+              4205,
+              "mJ"
+            ]
+          },
+          "joules": {
+            "CPU Energy": 24.746000000000002,
+            "GPU Energy": 3.145160063,
+            "DRAM": 4.205
+          }
+        }
+      },
+      {
+        "decide": {
+          "seconds": 2.9496588751208037,
+          "raw": {
+            "CPU Energy": [
+              20397,
+              "mJ"
+            ],
+            "GPU Energy": [
+              1810147980,
+              "nJ"
+            ],
+            "DRAM": [
+              3473,
+              "mJ"
+            ]
+          },
+          "joules": {
+            "CPU Energy": 20.397000000000002,
+            "GPU Energy": 1.8101479800000002,
+            "DRAM": 3.473
+          }
+        },
+        "bm25": {
+          "seconds": 1.9427667087875307,
+          "raw": {
+            "CPU Energy": [
+              15479,
+              "mJ"
+            ],
+            "GPU Energy": [
+              2085019594,
+              "nJ"
+            ],
+            "DRAM": [
+              3059,
+              "mJ"
+            ]
+          },
+          "joules": {
+            "CPU Energy": 15.479000000000001,
+            "GPU Energy": 2.0850195940000003,
+            "DRAM": 3.059
+          }
+        }
+      },
+      {
+        "bm25": {
+          "seconds": 1.9612097078934312,
+          "raw": {
+            "CPU Energy": [
+              16192,
+              "mJ"
+            ],
+            "GPU Energy": [
+              1764124187,
+              "nJ"
+            ],
+            "DRAM": [
+              3108,
+              "mJ"
+            ]
+          },
+          "joules": {
+            "CPU Energy": 16.192,
+            "GPU Energy": 1.7641241870000002,
+            "DRAM": 3.108
+          }
+        },
+        "decide": {
+          "seconds": 2.956704708049074,
+          "raw": {
+            "CPU Energy": [
+              20836,
+              "mJ"
+            ],
+            "GPU Energy": [
+              2118270158,
+              "nJ"
+            ],
+            "DRAM": [
+              3870,
+              "mJ"
+            ]
+          },
+          "joules": {
+            "CPU Energy": 20.836000000000002,
+            "GPU Energy": 2.118270158,
+            "DRAM": 3.87
+          }
+        }
+      },
+      {
+        "decide": {
+          "seconds": 2.9656425421126187,
+          "raw": {
+            "CPU Energy": [
+              25054,
+              "mJ"
+            ],
+            "GPU Energy": [
+              3093082869,
+              "nJ"
+            ],
+            "DRAM": [
+              3401,
+              "mJ"
+            ]
+          },
+          "joules": {
+            "CPU Energy": 25.054000000000002,
+            "GPU Energy": 3.0930828690000003,
+            "DRAM": 3.4010000000000002
+          }
+        },
+        "bm25": {
+          "seconds": 1.906512042041868,
+          "raw": {
+            "CPU Energy": [
+              12871,
+              "mJ"
+            ],
+            "GPU Energy": [
+              852521540,
+              "nJ"
+            ],
+            "DRAM": [
+              1835,
+              "mJ"
+            ]
+          },
+          "joules": {
+            "CPU Energy": 12.871,
+            "GPU Energy": 0.85252154,
+            "DRAM": 1.835
+          }
+        }
+      },
+      {
+        "bm25": {
+          "seconds": 1.9246476248372346,
+          "raw": {
+            "CPU Energy": [
+              12913,
+              "mJ"
+            ],
+            "GPU Energy": [
+              850859060,
+              "nJ"
+            ],
+            "DRAM": [
+              1920,
+              "mJ"
+            ]
+          },
+          "joules": {
+            "CPU Energy": 12.913,
+            "GPU Energy": 0.85085906,
+            "DRAM": 1.92
+          }
+        },
+        "decide": {
+          "seconds": 3.0119297499768436,
+          "raw": {
+            "CPU Energy": [
+              29788,
+              "mJ"
+            ],
+            "GPU Energy": [
+              3468627058,
+              "nJ"
+            ],
+            "DRAM": [
+              4347,
+              "mJ"
+            ]
+          },
+          "joules": {
+            "CPU Energy": 29.788,
+            "GPU Energy": 3.468627058,
+            "DRAM": 4.347
+          }
+        }
+      }
+    ]
+  }
+}
