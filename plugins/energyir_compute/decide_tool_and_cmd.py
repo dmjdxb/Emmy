@@ -126,23 +126,51 @@ def gate_mutating_tool_call(tool_name: str, *, env_probed: bool = False, policy=
     return result
 
 
+def _public_document_text(value):
+    """Public edition offsets refer to the extracted UTF-8 text."""
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("Expected a nonempty document or text")
+    if "\n" in value or len(value.encode()) > 4096:
+        return value
+    path = Path(value).expanduser()
+    ext = path.suffix.lower()
+    if not (path.is_absolute() or value.startswith(("./", "../")) or
+            ext in {".txt", ".md", ".docx", ".pdf", ".xlsx", ".pptx", ".doc",
+                    ".rtf", ".jpg", ".png", ".svg", ".gif", ".jpeg"}):
+        return value
+    if not path.is_file():
+        raise ValueError("Missing exhibit")
+    if ext in (".txt", ".md"):
+        return path.read_bytes().decode("utf-8")
+    if ext == ".docx":
+        from docx import Document
+        doc = Document(path)
+        return "\n".join(p.text for p in doc.paragraphs)
+    if ext == ".pdf":
+        from pypdf import PdfReader
+        return "\n".join(page.extract_text() or "" for page in PdfReader(path).pages)
+    raise ValueError("Unsupported exhibit format")
+
+
 def _standalone_decide_fallback(args):
-    """Evidence only. Never infer a probability from a document name."""
-    result=dict(status="UNAVAILABLE",verified=False,answers={})
+    """Return evidence only. Never infer a verdict from a file name or keyword."""
+    spans = []
     try:
-        from energy.products.energyir_ij.doc_byte_ingestor import ingest_document_to_bundle
-        spans=[]
-        for i,d in enumerate(args.get("documents",())):
-            bundle=ingest_document_to_bundle(d)
-            for sp in bundle.spans:
-                spans.append(dict(document=i,utf8_bytes=[sp.utf8_byte_start,sp.utf8_byte_end],
-                                  verbatim_slice=sp.verbatim_text))
-        if spans:
-            result.update(status="EXTRACTED_ONLY",spans=spans)
-            if len(spans)==1: result["governing_span"]=spans[0]
-    except (ImportError,ValueError,OSError) as exc:
-        result["reason"]=str(exc)
-    return result
+        for i, document in enumerate(args.get("documents", ())):
+            text = _public_document_text(document)
+            if not text.strip():
+                raise ValueError("No extractable text")
+            offset = 0
+            for line in text.splitlines(keepends=True):
+                end = offset + len(line.encode("utf-8"))
+                if line.strip():
+                    spans.append(dict(document=i, utf8_bytes=[offset, end], verbatim_slice=line))
+                offset = end
+    except Exception as exc:
+        return dict(status="UNAVAILABLE", verified=False, answers={}, reason=str(exc))
+    return dict(status="EXTRACTED_ONLY" if spans else "INSUFFICIENT_EVIDENCE",
+                verified=False, answers={}, spans=spans, offset_basis="extracted_utf8",
+                jurisdiction=args.get("jurisdiction"))
 
 
 def resident_scientific_tool(route, payload):
@@ -262,7 +290,7 @@ def _execute_decide_core(args: Dict[str, Any]) -> Dict[str, Any]:
             remote = resident_scientific_tool("decide", dict(args, mode=mode))
             if remote is not None:
                 return remote
-            if mode == "create":
+            if mode in ("create", "super_step"):
                 return _standalone_decide_fallback(args)
         return dict(status="UNAVAILABLE", verified=False, answers={}, reason=str(exc))
     except Exception as exc:
@@ -300,6 +328,8 @@ def execute_decide_slash_command(args_str: str = "") -> str:
 
     if sub in ("status", ""):
         st = _execute_decide_core({"mode": "status"})
+        if st.get("status") != "ONLINE":
+            return "Decide can extract document text. Advanced decisions require the scientific engine."
         sram_txt = (
             f", `{st.get('fast_onchip_sram_mib')} MiB` fast on-chip SRAM -> `{st.get('crystals_per_cache_slab')}` `.edec` crystals/slab"
             if st.get("fast_onchip_sram_mib") is not None
@@ -314,7 +344,10 @@ def execute_decide_slash_command(args_str: str = "") -> str:
         )
 
     if sub == "calibrate":
-        from energy.products.energyir_ij.rlcd_spin_calibrator import RLCDSpinCalibrator
+        try:
+            from energy.products.energyir_ij.rlcd_spin_calibrator import RLCDSpinCalibrator
+        except ImportError:
+            return "Calibration requires the scientific engine."
 
         cal = RLCDSpinCalibrator()
         m = cal.run_overnight_clause_surgery_self_play(n_episodes=1024)
@@ -338,6 +371,8 @@ def execute_decide_slash_command(args_str: str = "") -> str:
     if sub in ("blind-audit", "discover") and len(tokens) >= 2:
         target = " ".join(tokens[1:])
         rep = _execute_decide_core({"mode": "auto_discover", "documents": [target]})
+        if rep.get("status") == "UNAVAILABLE":
+            return "Blind audit requires the scientific engine."
         rpath = _save_decide_receipt("blind_audit", rep, record_for_turn=False)
         return auto_linkify_local_paths(
             f"Blind 10D Port-Hamiltonian & Drift Audit (`0` tokens, `{rep.get('latency_ms')} ms`): "
@@ -360,6 +395,8 @@ def execute_decide_slash_command(args_str: str = "") -> str:
         jur = tokens[1]
         target = " ".join(tokens[2:])
         rep = _execute_decide_core({"mode": "prescribe", "jurisdiction": jur, "documents": [target]})
+        if rep.get("status") == "UNAVAILABLE":
+            return "Drafting requires the scientific engine."
         rpath = _save_decide_receipt("prescribe", rep, record_for_turn=False)
         return auto_linkify_local_paths(
             f"Proposed draft for review (`{rep.get('jurisdiction_pack', jur)}`, `{rep.get('elapsed_ms', rep.get('latency_ms'))} ms`):\n"
@@ -373,7 +410,7 @@ def execute_decide_slash_command(args_str: str = "") -> str:
         rep = _execute_decide_core({"mode": "super_step", "jurisdiction": tokens[1].upper() if sub=="legal" else None, "documents": [target]})
         rpath = _save_decide_receipt(sub.replace("-", "_"), rep, record_for_turn=False)
         return auto_linkify_local_paths(
-            f"Document review {rep.get('status')} {rep.get('reason','')} | Jurisdiction {rep.get('detected_jurisdiction')}\n"
+            f"Document review {rep.get('status')} {rep.get('reason','')} | Jurisdiction {rep.get('detected_jurisdiction') or rep.get('jurisdiction') or 'unspecified'}\n"
             f"- Receipt: {rpath}"
         )
 

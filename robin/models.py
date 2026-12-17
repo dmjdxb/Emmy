@@ -1201,11 +1201,11 @@ def get_default_model_for_provider(provider: str) -> str:
 # network-free fallback used when that block is absent or malformed.
 # ---------------------------------------------------------------------------
 EFFORT_TIERS_FALLBACK: list[dict[str, Any]] = [
-    {"id": "quick", "label": "Quick", "model": "qwen36_v12_winner_crystal",
+    {"id": "quick", "label": "Quick", "model": "deepseek-ai/DeepSeek-V4-Flash",
      "provider": "auto", "blurb": "Fast, low cost — everyday questions", "cost_hint": 1},
-    {"id": "balanced", "label": "Balanced", "model": "qwen36_v12_winner_crystal",
+    {"id": "balanced", "label": "Balanced", "model": "deepseek-ai/DeepSeek-V4-Flash",
      "provider": "auto", "blurb": "Great for docs & writing", "cost_hint": 2},
-    {"id": "max", "label": "Max effort", "model": "qwen36_v12_winner_crystal",
+    {"id": "max", "label": "Max effort", "model": "deepseek-ai/DeepSeek-V4-Pro",
      "provider": "auto", "blurb": "Deep reasoning — uses your limits faster", "cost_hint": 3},
 ]
 _DEFAULT_EFFORT_FALLBACK = "balanced"
@@ -1219,8 +1219,19 @@ def _effort_config() -> dict[str, Any]:
     """
     try:
         from robin.config import load_config
-        block = (load_config() or {}).get("effort_tiers")
-        return block if isinstance(block, dict) else {}
+        cfg = load_config() or {}
+        block = cfg.get("effort_tiers")
+        block = block if isinstance(block, dict) else {}
+        compute = cfg.get("energyir")
+        model = cfg.get("model")
+        local = isinstance(compute, dict) and compute.get("compute_mode") == "local"
+        if local or (isinstance(model, dict) and
+                     str(model.get("base_url") or "").rstrip("/") == "http://127.0.0.1:8765/v1"):
+            # Older local profiles inherited the public tier list. Keep all
+            # three effort choices on the resident weights, including workers.
+            return dict(block, tiers=[dict(t, provider="together", model="qwen36_v12_winner_crystal")
+                                      for t in EFFORT_TIERS_FALLBACK])
+        return block
     except Exception:
         return {}
 

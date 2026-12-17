@@ -149,6 +149,7 @@ function loadInstallStamp() {
           schemaVersion: parsed.schemaVersion,
           commit: parsed.commit,
           offlineBackendSha256: parsed.offlineBackendSha256 || null,
+          downloadSha256: parsed.downloadSha256 || null,
           branch: parsed.branch || null,
           builtAt: parsed.builtAt || null,
           dirty: Boolean(parsed.dirty),
@@ -210,7 +211,24 @@ const HERMES_HOME = resolveRobinHome()
 // ACTIVE_HERMES_ROOT — the canonical mutable Emmy install. Same path
 // install.ps1 / install.sh use, so a desktop-only user and a CLI-only user end
 // up with identical layouts and can share one install.
-const ACTIVE_HERMES_ROOT = path.join(HERMES_HOME, 'hermes-agent')
+// A privately provisioned runtime is a separate installation, scoped to
+// this exact desktop version. Never unpack a public update over it.
+function resolveInstalledRoot(home, version, packaged) {
+  const standard = path.join(home, 'hermes-agent')
+  if (!packaged) return standard
+  const root = path.join(home, 'private-backends', version, 'hermes-agent')
+  const file = path.join(root, '.hermes-bootstrap-complete')
+  if (!fs.existsSync(file)) return standard
+  const marker = JSON.parse(fs.readFileSync(file, 'utf8'))
+  if (marker.source !== 'private' || marker.desktopVersion !== version ||
+      marker.schemaVersion !== 1 || !/^[0-9a-f]{40}$/.test(marker.pinnedCommit || '') ||
+      !fs.existsSync(path.join(root, 'robin', 'main.py')) ||
+      !fs.existsSync(path.join(root, 'venv', 'bin', 'python'))) {
+    throw new Error('Incomplete private Emmy installation for ' + version)
+  }
+  return root
+}
+const ACTIVE_HERMES_ROOT = resolveInstalledRoot(HERMES_HOME, app.getVersion(), IS_PACKAGED)
 // VENV_ROOT — venv lives inside the repo, exactly like install.ps1 does it.
 const VENV_ROOT = path.join(ACTIVE_HERMES_ROOT, 'venv')
 // BOOTSTRAP_COMPLETE_MARKER — written by the first-launch bootstrap runner
@@ -2093,6 +2111,14 @@ async function installBundledBackend() {
     } else {
       rememberLog('[bundle] downloading prebuilt backend: ' + url)
       await spawnAwait('curl', ['-fSL', '--retry', '3', '-o', tmp, url])
+      if (INSTALL_STAMP?.downloadSha256) {
+        const digest = crypto.createHash('sha256')
+        for await (const block of fs.createReadStream(tmp)) digest.update(block)
+        if (digest.digest('hex') !== INSTALL_STAMP.downloadSha256) {
+          fs.rmSync(tmp, { force: true })
+          throw new Error('Downloaded backend checksum mismatch')
+        }
+      }
     }
 
     // Prepare and smoke-test the replacement before changing the existing install.
@@ -2163,7 +2189,7 @@ async function installBundledBackend() {
     rememberLog('[bundle] extraction did not yield a runnable backend; using network bootstrap')
     return false
   } catch (err) {
-    if (INSTALL_STAMP?.offlineBackendSha256) throw err
+    if (INSTALL_STAMP?.offlineBackendSha256 || INSTALL_STAMP?.downloadSha256) throw err
     rememberLog('[bundle] install failed: ' + (err && err.message ? err.message : String(err)))
     return false
   }
@@ -2505,7 +2531,7 @@ async function ensureRuntime(backend) {
         }
       }
     } catch (err) {
-      if (INSTALL_STAMP?.offlineBackendSha256) throw err
+      if (INSTALL_STAMP?.offlineBackendSha256 || INSTALL_STAMP?.downloadSha256) throw err
       rememberLog('[bundle] bundled-backend path errored, using network bootstrap: ' + (err && err.message))
     }
 

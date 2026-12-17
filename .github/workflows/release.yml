@@ -33,6 +33,11 @@ jobs:
         with: { python-version: '3.12' }
       - run: python scripts/robin_rebrand.py --check
       - run: python scripts/check_brand.py
+      - name: Keep private engine sources out of public releases
+        if: github.event.repository.private == false && vars.EMMY_STAGE_ENERGYIR == '1'
+        run: |
+          echo "::error::Scientific source staging requires a private repository"
+          exit 1
       - name: Pre-create draft GitHub Release for atomic cross-OS publish
         if: startsWith(github.ref, 'refs/tags/')
         env:
@@ -98,6 +103,13 @@ jobs:
           EMMY_STAGE_ENERGYIR: ${{ vars.EMMY_STAGE_ENERGYIR }}
           EMMY_ENGINE_SOURCES: ${{ runner.temp }}/emmy-engine-sources
         run: bash scripts/build-backend-bundle.sh
+
+      - name: Bind the backend archive to this desktop build
+        if: matrix.platform != 'win'
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "EMMY_DOWNLOAD_SHA256=$(shasum -a 256 apps/desktop/backend.tar.gz | cut -d' ' -f1)" >> "$GITHUB_ENV"
 
       - name: Test extracted scientific backend with a clean home
         if: matrix.platform != 'win' && vars.EMMY_STAGE_ENERGYIR == '1'
@@ -165,8 +177,8 @@ jobs:
             npx electron-builder --${{ matrix.platform }} --publish "$publish"
           fi
 
-      - name: Verify the scientific Mac app before promoting its draft
-        if: matrix.platform == 'mac' && vars.EMMY_STAGE_ENERGYIR == '1' && startsWith(github.ref, 'refs/tags/')
+      - name: Verify the signed Mac app before promoting its draft
+        if: matrix.platform == 'mac' && startsWith(github.ref, 'refs/tags/')
         shell: bash
         run: |
           set -euo pipefail

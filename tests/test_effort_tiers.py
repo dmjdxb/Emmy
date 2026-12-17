@@ -31,9 +31,15 @@ class TestEffortTiers:
 
     def test_effort_to_model_each_tier(self):
         from robin.models import effort_to_model
-        assert effort_to_model("quick") == ("qwen36_v12_winner_crystal", "auto")
-        assert effort_to_model("balanced") == ("qwen36_v12_winner_crystal", "auto")
-        assert effort_to_model("max") == ("qwen36_v12_winner_crystal", "auto")
+        from robin.config import DEFAULT_CONFIG
+        with patch("robin.config.load_config", return_value=DEFAULT_CONFIG):
+            for t in DEFAULT_CONFIG["effort_tiers"]["tiers"]:
+                assert effort_to_model(t["id"]) == (t["model"], "auto")
+                assert t["model"] != "qwen36_v12_winner_crystal"
+        local = dict(DEFAULT_CONFIG, energyir={"compute_mode":"local"})
+        with patch("robin.config.load_config", return_value=local):
+            for level in ("quick", "balanced", "max"):
+                assert effort_to_model(level) == ("qwen36_v12_winner_crystal", "together")
 
     def test_unknown_effort_falls_back_to_default(self):
         from robin.models import effort_to_model, get_default_effort, get_effort_tier

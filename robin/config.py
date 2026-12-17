@@ -1331,14 +1331,14 @@ DEFAULT_CONFIG = {
         },
     },
 
-    # All three tiers share one resident Crystal. Effort is sent separately.
+    # Public gateway defaults. Local Crystal profiles share one model across tiers.
     "effort_tiers": {
         "default": "balanced",          # tier id for new conversations
         "tiers": [
             {
                 "id": "quick",
                 "label": "Quick",
-                "model": "qwen36_v12_winner_crystal",
+                "model": "deepseek-ai/DeepSeek-V4-Flash",
                 "provider": "auto",
                 "blurb": "Fast, low cost — everyday questions",
                 "cost_hint": 1,         # relative cost weight (1=cheapest) for UI
@@ -1346,7 +1346,7 @@ DEFAULT_CONFIG = {
             {
                 "id": "balanced",
                 "label": "Balanced",
-                "model": "qwen36_v12_winner_crystal",
+                "model": "deepseek-ai/DeepSeek-V4-Flash",
                 "provider": "auto",
                 "blurb": "Great for docs & writing",
                 "cost_hint": 2,
@@ -1354,7 +1354,7 @@ DEFAULT_CONFIG = {
             {
                 "id": "max",
                 "label": "Max effort",
-                "model": "qwen36_v12_winner_crystal",
+                "model": "deepseek-ai/DeepSeek-V4-Pro",
                 "provider": "auto",
                 "blurb": "Deep reasoning — uses your limits faster",
                 "cost_hint": 3,

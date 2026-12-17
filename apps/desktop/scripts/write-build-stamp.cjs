@@ -111,6 +111,10 @@ function main() {
     source: stamp.source
   }
 
+  if (process.env.EMMY_DOWNLOAD_SHA256) {
+    if (!/^[a-f0-9]{64}$/.test(process.env.EMMY_DOWNLOAD_SHA256)) throw Error("Invalid backend digest")
+    payload.downloadSha256 = process.env.EMMY_DOWNLOAD_SHA256
+  }
   fs.mkdirSync(OUT_DIR, { recursive: true })
   fs.writeFileSync(OUT_FILE, JSON.stringify(payload, null, 2) + "\n", "utf8")
   console.log(
