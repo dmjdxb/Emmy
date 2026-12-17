@@ -17,6 +17,7 @@ from energy.products.energyir_ij.geometric_wave_engine import (
     GeometricWaveReasoningEngine,
 )
 from energyir_wave import core
+from energy.synthesis.amr_unstructured_gpu import E8Unstructured3DC11Kernel
 from energy.products.energyir_ij.verified_3d_pipeline import load_vgb_3d_library
 from energy.products.energyir_ij.evidence_ranker import PROFILE
 import tempfile
@@ -37,6 +38,7 @@ with patch("subprocess.run", side_effect=RuntimeError("unexpected external helpe
         engine.mm._lib,
         engine.wave_v2._lib,
         core._LIB,
+        E8Unstructured3DC11Kernel.get().lib,
     ]:
         require(
             lib and Path(lib._name).resolve().is_relative_to(root),

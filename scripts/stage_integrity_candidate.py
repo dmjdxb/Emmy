@@ -1,5 +1,6 @@
 """Build the scientific runtime in a disposable Emmy backend using local source checkouts."""
 
+import ast
 import hashlib
 import os
 from pathlib import Path
@@ -91,6 +92,23 @@ if system == "Darwin":
         "-isysroot",
         subprocess.check_output(["xcrun", "--show-sdk-path"], text=True).strip(),
     ]
+# Compile the same C literal as the source checkout. A clean Mac may
+# have neither a developer toolchain nor a pre-existing solver cache.
+synthesis = site / "energy/synthesis"
+tree = ast.parse((synthesis / "amr_unstructured_gpu.py").read_text(encoding="utf-8"))
+(flow_source,) = [
+    ast.literal_eval(node.value) for node in tree.body if isinstance(node, ast.Assign)
+    and any(isinstance(t, ast.Name) and t.id == "E8_AMR_3D_C11_SOURCE" for t in node.targets)
+]
+flow_digest = hashlib.sha256(flow_source.encode()).hexdigest()[:16]
+flow_dest = synthesis / f"libe8_amr3d_{platform.machine()}_{flow_digest}.{ext}"
+with tempfile.TemporaryDirectory(dir=synthesis) as work:
+    source = Path(work) / "flow.c"
+    source.write_text(flow_source, encoding="utf-8")
+    target = Path(work) / flow_dest.name
+    subprocess.run([*cc, "-fno-fast-math", str(source), "-o", str(target), "-lm"], check=True)
+    os.replace(target, flow_dest)
+
 for source, stem in [
     (root / "energyir-wave/csrc/wave_simd.c", "libwave_simd"),
     (csrc / "wave_simd.c", "libenergyir_wave"),
