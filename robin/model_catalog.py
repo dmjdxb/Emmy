@@ -267,13 +267,13 @@ def get_catalog(*, force_refresh: bool = False) -> dict[str, Any]:
         and disk_mtime == _catalog_cache_source_mtime
         and disk_fresh
     ):
-        return _catalog_cache
+        return _catalog_cache if _catalog_cache.get("providers") else {}
 
     # Disk is fresh enough — use it without a network hit.
     if not force_refresh and disk_fresh and disk_data is not None:
         _catalog_cache = disk_data
         _catalog_cache_source_mtime = disk_mtime
-        return disk_data
+        return disk_data if disk_data.get("providers") else {}
 
     # Need to (re)fetch. If it fails, fall back to any stale disk copy.
     fetched = _fetch_manifest_with_fallback(cfg["url"], DEFAULT_FETCH_TIMEOUT)
@@ -291,7 +291,7 @@ def get_catalog(*, force_refresh: bool = False) -> dict[str, Any]:
     if disk_data is not None:
         _catalog_cache = disk_data
         _catalog_cache_source_mtime = disk_mtime
-        return disk_data
+        return disk_data if disk_data.get("providers") else {}
 
     # Total failure (no fetch, no prior cache). Negative-cache an empty-but-valid manifest so we don't
     # re-run the fetch — and re-eat the catalog URL's DNS-timeout — on every call within the TTL. Callers
@@ -301,7 +301,7 @@ def get_catalog(*, force_refresh: bool = False) -> dict[str, Any]:
     _write_disk_cache(empty)
     _catalog_cache = empty
     _catalog_cache_source_mtime = time.time()
-    return empty
+    return {}
 
 
 def _fetch_provider_override(provider: str) -> dict[str, Any] | None:

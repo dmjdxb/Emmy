@@ -6,14 +6,8 @@ from pathlib import Path
 import sys
 import threading
 
-for _p in (
-    "/Users/davidjohnson/code/Emmy",
-    "/Users/davidjohnson/code/Emmy/plugins/energyir_compute",
-    "/Users/davidjohnson/code/EnergyIR-edb/python",
-    "/Users/davidjohnson/code/EnergyIR-edb/src",
-    "/Users/davidjohnson/code/MathIR/python",
-    "/Users/davidjohnson/code/PhysIR/src",
-):
+root = Path(__file__).resolve().parents[2]
+for _p in (str(root), str(root / "plugins/energyir_compute")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
@@ -69,15 +63,20 @@ def test_plugin_registers_persistent_swarm_dormant_and_lifecycle(tmp_path: Path,
         'swarm start "Prove viscous Burgers energy decay and compile Lean 4 certificate" --id burgers_ui_test'
     )
     assert "burgers_ui_test" in start_out
-    assert "UNCONDITIONAL_VICTORY_VERIFIED" in start_out
+    assert "COMPLETED_WITH_NUMERICAL_EVIDENCE" in start_out
+    assert "UNCONDITIONAL_VICTORY_VERIFIED" not in start_out
 
     ui_st = pscmd.get_persistent_swarm_ui_status("burgers_ui_test")
     assert ui_st["active_campaign"]["state"] == "COMPLETED"
     assert ui_st["active_campaign"]["worm_chain_verified"] is True
 
-    # 4. Pause & Stop commands preserve 0-context-loss state
+    # Pausing a completed run must preserve its checkpoint and signed history.
     pause_out = pscmd.execute_persistent_swarm_command("pause burgers_ui_test")
-    assert "0 context lost" in pause_out
+    assert "COMPLETED" in pause_out
+    saved = pscmd.get_persistent_swarm_ui_status("burgers_ui_test")["active_campaign"]
+    for field in ("state", "campaign_verdict", "nodes", "worm_entries", "ed25519_public_key"):
+        assert saved[field] == ui_st["active_campaign"][field]
+    assert saved["worm_chain_verified"] and saved["worm_entries"] > 0
 
     # Clean up test key
     pscmd.configure_frontier_architect_ui({"api_key": "", "local_only_locked": False, "max_usd_per_campaign": 5.0, "max_usd_per_day": 10.0})

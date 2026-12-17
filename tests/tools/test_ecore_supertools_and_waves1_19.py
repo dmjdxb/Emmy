@@ -287,15 +287,8 @@ def test_interactive_lean4_mcts() -> None:
     print(f"[PASS] 5/6 Interactive Lean 4.33.1 `$/lean/plainGoal` MCTS + Z3 False-Claim Trap ({tower_res['wall_ms']:.1f} ms)")
 
 
-def test_waves_12_to_19_all_modes_in_emmy() -> None:
-    from frontier_tools_defs import (
-        autoformalize_paper_local_handler,
-        cfd3d_unstructured_amr_handler,
-        mathir_sparse_sos_2rdm_handler,
-        multiscale_dft_md_device_handler,
-        physir_verify_handler,
-        surrogate_certified_design_handler,
-    )
+def test_pure_lean_navier_stokes() -> None:
+    from frontier_tools_defs import physir_verify_handler
 
     # Wave 13: Pure-Lean-4 Zero-Python-Glue 3D Navier-Stokes proof bundle
     w13 = json.loads(
@@ -312,6 +305,10 @@ def test_waves_12_to_19_all_modes_in_emmy() -> None:
     if w13.get("proof_bundle_dir"):
         shutil.rmtree(Path(w13["proof_bundle_dir"]), ignore_errors=True)
 
+
+def test_mathir_frontier() -> None:
+    from frontier_tools_defs import mathir_sparse_sos_2rdm_handler
+
     # Wave 12, 14 & 15 MathIR Frontier Modes
     for mode_cfg in (
         {"mode": "sparse_sos_1200", "n_vars": 200},
@@ -324,6 +321,10 @@ def test_waves_12_to_19_all_modes_in_emmy() -> None:
     ):
         r = json.loads(mathir_sparse_sos_2rdm_handler(mode_cfg))
         assert r.get("passed") is True, (mode_cfg, r)
+
+
+def test_autoformalization() -> None:
+    from frontier_tools_defs import autoformalize_paper_local_handler
 
     # Wave 15: 100% Local Air-Gapped Autoformalizer (target='lean4') + Wave 18 Multimodal Paper -> PhysLang
     notes = (
@@ -348,6 +349,10 @@ def test_waves_12_to_19_all_modes_in_emmy() -> None:
     )
     assert af_phys.get("passed") is True, af_phys
 
+
+def test_amr_and_device() -> None:
+    from frontier_tools_defs import cfd3d_unstructured_amr_handler, multiscale_dft_md_device_handler
+
     # Wave 16: 3D Unstructured AMR Blast Conservation
     w16 = json.loads(cfd3d_unstructured_amr_handler({"case": "spherical_blast_3d", "amr_cycles": 1}))
     assert w16.get("passed") is True, w16
@@ -356,10 +361,13 @@ def test_waves_12_to_19_all_modes_in_emmy() -> None:
     w17 = json.loads(multiscale_dft_md_device_handler({"device_type": "solid_state_battery_pack", "n_md_steps": 8}))
     assert w17.get("passed") is True, w17
 
+
+def test_surrogate_screening() -> None:
+    from frontier_tools_defs import surrogate_certified_design_handler
+
     # Wave 18: >= 50,000 Designs/Minute Certified Surrogate Screening
     w18 = json.loads(surrogate_certified_design_handler({"n_candidates": 12000, "top_k_verify": 4}))
     assert w18.get("passed") is True and w18.get("sdsc_verify_accepted") is True, w18
-    print("[PASS] 6/6 Waves 12-19 End-to-End inside Emmy (Pure-Lean4, Flowpipe, Wall-NS, Blowup, Yang-Mills, KPZ, Autoformalize, 3D-AMR, Multiscale-DFT, 50k-Surrogate)")
 
 
 if __name__ == "__main__":
@@ -368,5 +376,9 @@ if __name__ == "__main__":
     test_ecore_cadical_sat_and_z3()
     test_ecore_arxiv_tex_and_eda_fuzzer()
     test_interactive_lean4_mcts()
-    test_waves_12_to_19_all_modes_in_emmy()
+    test_pure_lean_navier_stokes()
+    test_mathir_frontier()
+    test_autoformalization()
+    test_amr_and_device()
+    test_surrogate_screening()
     print("ALL_ECORE_AND_WAVES_1_19_TESTS_PASSED")

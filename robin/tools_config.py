@@ -1397,6 +1397,9 @@ def _get_platform_tools(
             elif pts in _DEFAULT_OFF_TOOLSETS:
                 # Opt-in plugin toolset — stay off until user picks it
                 continue
+            elif platform == "api_server" and platform in platform_toolsets and (has_explicit_config or not toolset_names):
+                # Honour an explicit HTTP allowlist. First-run platform defaults retain science.
+                continue
             elif pts not in known_for_platform:
                 # New plugin not yet seen by hermes tools — default enabled
                 enabled_toolsets.add(pts)

@@ -488,8 +488,8 @@ TOOLSETS = {
             "session_search",
             # Code execution + delegation
             "execute_code", "delegate_task",
-            # Cronjob, cross-channel messaging & Geometric-Wave v3
-            "cronjob", "send_message", "geometric_wave_reason",
+            # Cross-channel messaging remains available through explicit toolset selection.
+            "cronjob", "geometric_wave_reason",
             # Home Assistant smart home control (gated on HASS_TOKEN via check_fn)
             "ha_list_entities", "ha_get_state", "ha_list_services", "ha_call_service",
 

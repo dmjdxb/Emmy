@@ -1,3 +1,60 @@
+# Emmy scientific qualification • 17 December 2026
+
+**Hold the release.** The macOS arm64 candidate is 1.2.56-rc.2. The table separates existing tests from tests that provide the previously missing equations, data or scope. This record supersedes conflicting scores in the historical notes below.
+
+| Check | Result | What the result establishes |
+|---|---:|---|
+| E₈ root pairs | 28,680 of 28,680 | All unordered distinct pairs of the 240 roots. No false proof flags. All developer reflection words replayed. |
+| Historical geometry | 46 of 75 | 29 original predicates still fail. |
+| Geometry with explicit models | 75 of 75 | New fixtures with specified equations and observations. |
+| Historical Decide | 62 of 85 | 23 predicates still fail. |
+| Separate Decide checks | 23 of 23 | Narrower checks described below. No combined score. |
+| ContractNLI test evidence | 1,153 of 1,188 | At least one annotated passage among three results. BM25 found 872. |
+| Independent checks on generated inputs | 600 of 600 | Z3 comparison, including 245 consistent systems. |
+| Hamiltonian tests | 12 recovered, 12 perturbations rejected | Independent symbolic differentiation on generated polynomials. |
+| Residual correction | 4 recovered, 16 altered receipts rejected | Local replay rejected edits even after recomputing hashes. |
+
+## What the two engines do
+
+Geometry checks specific symmetries and obstructions, propagates bounded uncertainty, checks energy balance and can generate scenes tied to the solver input. Four C07 checks now request fresh Lean verification. The remaining five groups of five use stored port states, explicit vacancy equations and graph inputs, an affine period map, motion paths and obstacles, and five data-driven scenes. The affine check certifies a contraction under its stated assumptions. It cannot infer unspecified dynamics. Missing data must remain visible to the caller. Passing these reconstructed fixtures cannot establish the historical headline.
+
+Decide reads evidence across documents and can check byte spans, model consistency, explicit constraints, expected losses and proposed edits. The 23 separate checks cover nine draft, jurisdiction and engineering cases, five underdetermined counterfactuals, three sensitivity checks, two joint feasibility checks, two redaction replays, one value-of-information calculation and one action gate. Deletion sensitivity alone gives no real-world causal or governing-clause conclusion. Redaction checks apply to the supplied identifiers and canonical text only.
+
+ContractNLI contained 123 test documents and 2,091 queries. Only 1,188 had annotated evidence for this measure. Top-three recall was 97.05% for Decide and 73.40% for BM25. This measures retrieval. A prior overlap analysis found a normalized duplicate and reported 956/985 versus 717/985 after excluding queries with matching training evidence. Neither measure is legal accuracy.
+
+## The grid calculation and the remembered 1.38%
+
+PhysIR can partition a mesh into local subdomains and exchange values at their boundaries. On this Mac the tests emulate multiple ranks with a small worker pool. Four and eight ranks matched one rank to relative norm tolerance 1e-12 on a sparse linear solve. Four ranks matched one rank to 1e-13 on a five-step 16³ slab test. This checks implementation consistency. The six prepared 50-million-cell MPI/CUDA jobs still need cluster execution.
+
+| Verification problem | Resolution | Relative error |
+|---|---|---|
+| Variable-coefficient Poisson problem, triangular P1 finite elements | 8, 16, 32, 64 subdivisions per axis | 5.2892%, **1.38085%**, 0.34925%, 0.08757% |
+| Rotated Sod shock tube, normalized pressure L¹ | 40, 80, 160 normal cells | 2.6882%, **1.38485%**, 0.65798% |
+
+The first percentage compares the finite-element field to a known analytic solution using the spatial L² norm. At 16 subdivisions there are 225 free nodes. The EnergyIR sparse software backend and SciPy solved that same discrete matrix to a relative difference of 3.92e-14. The larger error comes from discretizing the continuum. The second percentage compares pressure against the analytic Riemann solution at time 0.2. A one-dimensional profile is rotated and repeated in the transverse directions. Both figures depend on the problem, grid and chosen norm.
+
+Reproduce the refinement study from PhysIR using the scientific Python environment with EnergyIR on the import path and run `python scripts/check_mesh_convergence.py`.
+
+### The separate wind-tunnel test
+
+[NASA Glenn’s ONERA M6 archive](https://www.grc.nasa.gov/www/wind/valid/m6wing/m6wing.html) records the transonic wing test. The pressure comparison now uses 271 experimental taps over seven span stations. An earlier shortcut used inaccurate reference minima. The revised reduced model compares the RMS error of the seven minimum pressure coefficients with their mean absolute measured magnitude. The result was **17.99%**, or 18.19% with the contract allowance, against a 4.5% limit. Lift and drag lack accepted reference values in this contract.
+
+The separate adaptive 3D run used the corrected airfoil, chord and prism orientation. It refined 2,789 cells to 4,910 and covered 151 of 271 measurements on the corresponding wing surfaces without extrapolation. Pressure coefficient RMSE was 0.493 in absolute units over those points. The 99% span station lacked coverage. This case fails validation. The next physical checks require greater surface coverage, grid convergence and comparison to the actual measured pressure curves. Two Metal witness tests passed. Those checks do not establish an all-GPU run.
+
+The 34-case local campaign recorded 29 passes, one experimental miss and four cases awaiting hardware or reference data. The remembered 1.38% cannot be applied as a NASA accuracy rating, a speed comparison or a general accuracy guarantee.
+
+## Desktop and external review
+
+Emmy routes local work to qwen36_v12_winner_crystal on loopback. Quick, balanced and max pass their effort to Wave while sharing the resident weights. External reasoning remains confined to the authorized Swarm path. The signed-in user controls its key, prompt approval and limits. A settings handshake only checks provider access. The app now distinguishes a pending request from a provider refusal, blocks concurrent probes and rejects incomplete and unexpected replies.
+
+In the bounded live test, model discovery returned HTTP 200. The fixed connection check returned HTTP 429. The provider accepted the separate synthetic ring request after 41 rejected proposals but ended it with a failed status and no usable proposal. The harness supplied controlled failures to test escalation. This was not an autonomous research result. No repeat submission was made. No usage record established a final provider charge.
+
+The extracted backend passed 66 focused checks. A separate test exercised the packaged installer function, checked Python imports and profile preservation and rejected a mismatched archive digest. A complete signed desktop launch and independent frontier research evaluation remain required. Energy and memory traffic claims require hardware measurements.
+
+---
+
+## Earlier qualification record
+
 # Local qualification • 17 December 2026
 
 

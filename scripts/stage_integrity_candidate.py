@@ -37,11 +37,30 @@ for pkg in [
         if (
             source.is_file()
             and not source.is_symlink()
-            and (source.suffix in {".py", ".h", ".c"} or source.name in {"APPENDIX_B_TABLE.json", "contract_evidence_v1.json"})
+            and (source.suffix in {".py", ".h", ".c"} or source.name in {"APPENDIX_B_TABLE.json", "contract_evidence_v1.json"}
+                 or (pkg.name == "physir" and source.is_relative_to(pkg / "resources")
+                     and source.suffix in {".json", ".ebnf"}))
         ):
             target = site / pkg.name / source.relative_to(pkg)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
+
+shutil.copy2(root / "MathIR/lean_bridge/PhysIRLeanBridge.lean",
+             site / "sdsc_engines/m12/PhysIRLeanBridge.lean")
+
+# Offline campaign inputs only. Do not copy historical result ledgers as fresh evidence.
+for name in (
+    "verification/campaigns/campaign_contracts.json",
+    "contracts/campaigns/published_references/aerospace_turbulence_fsi_refs.v1.json",
+    "contracts/completion/e8_wave_q_cell_matrix.json",
+    "contracts/completion/support_matrix_v2.json",
+    "qualification-input/r9-onera/ONERAb114.tec",
+    "qualification-input/r9-onera/foilmod.txt",
+):
+    src_data = root / "PhysIR" / name
+    target = site / "physir/resources" / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src_data, target)
 
 # Include a locally built kernel for the target platform when available.
 kernel = root / "Causa-Engine/lean/.lake/build/bin/cspe-general-id-kernel"
@@ -81,6 +100,9 @@ for source, stem in [
     )
     os.replace(str(dest) + ".part", dest)
 for folder in [site, agent]:
+    for module in ("robin/web_server.py", "robin/model_catalog.py", "plugins/context_engine/energyir_wave/__init__.py", "tui_gateway/server.py", "robin/tools_config.py", "toolsets.py"):
+        if (folder / module).resolve() != (emmy / module).resolve():
+            shutil.copy2(emmy / module, folder / module)
     plugin = Path("plugins/energyir_compute")
     (folder / plugin).mkdir(parents=True, exist_ok=True)
     for name in [

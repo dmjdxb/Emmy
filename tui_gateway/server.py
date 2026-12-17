@@ -2582,6 +2582,9 @@ def _apply_effort_to_agent(session: dict) -> None:
         target_model, _ = effort_to_model(effort)
     except Exception:
         return
+    # Crystal tiers share weights. Pass the tier to Wave even on a no-op model swap.
+    if target_model == "qwen36_v12_winner_crystal" and effort in ("quick", "balanced", "max"):
+        agent.reasoning_config = {"enabled": effort != "quick", "effort": effort}
     if not target_model or target_model == getattr(agent, "model", None):
         return
     try:

@@ -231,7 +231,9 @@ class EnergyIRWaveContextEngine(ContextEngine):
         protect_first_n: int = 3,
         protect_last_n: int = 10,
     ) -> None:
-        self.context_length = max(65_536, int(context_length or 128_000))
+        self.model = self.provider = self.base_url = self.api_mode = ""
+        self._reset_fit()
+        self.context_length = max(1, int(context_length or 128_000))
         self.threshold_percent = float(threshold_percent)
         self.threshold_tokens = int(self.context_length * self.threshold_percent)
         self.protect_first_n = max(1, int(protect_first_n))
@@ -273,10 +275,25 @@ class EnergyIRWaveContextEngine(ContextEngine):
         provider: str = "",
         api_mode: str = "",
     ) -> None:
-        _ = (model, base_url, api_key, provider, api_mode)
+        self.model, self.provider = model, provider
+        self.base_url, self.api_mode = base_url, api_mode
+        self._reset_fit()
         if context_length and int(context_length) > 0:
-            self.context_length = max(65_536, int(context_length))
+            self.context_length = int(context_length)
             self.threshold_tokens = int(self.context_length * self.threshold_percent)
+
+    def _reset_fit(self) -> None:
+        self.last_real_prompt_tokens = 0
+        self.last_rough_tokens_when_real_prompt_fit = 0
+        self.last_compression_rough_tokens = 0
+        self.awaiting_real_usage_after_compression = False
+
+    def should_defer_preflight_to_real_usage(self, rough_tokens: int) -> bool:
+        baseline = self.last_rough_tokens_when_real_prompt_fit
+        growth = max(0, rough_tokens - baseline)
+        return bool(baseline > 0 and self.threshold_tokens <= rough_tokens < self.context_length
+                    and 0 < self.last_real_prompt_tokens < self.threshold_tokens - growth
+                    and growth <= max(4096, int(self.threshold_tokens * 0.05)))
 
     def update_from_response(self, usage: Dict[str, Any]) -> None:
         if not isinstance(usage, dict):
@@ -285,7 +302,12 @@ class EnergyIRWaveContextEngine(ContextEngine):
         ct = int(usage.get("completion_tokens") or usage.get("output_tokens") or 0)
         tt = int(usage.get("total_tokens") or (pt + ct))
         if pt > 0:
-            self.last_prompt_tokens = pt
+            self.last_prompt_tokens = self.last_real_prompt_tokens = pt
+            if pt >= self.threshold_tokens:
+                self.last_rough_tokens_when_real_prompt_fit = 0
+            elif self.awaiting_real_usage_after_compression:
+                self.last_rough_tokens_when_real_prompt_fit = self.last_compression_rough_tokens
+        self.awaiting_real_usage_after_compression = False
         if ct > 0:
             self.last_completion_tokens = ct
         if tt > 0:
@@ -325,6 +347,9 @@ class EnergyIRWaveContextEngine(ContextEngine):
         )
         self._last_compaction_stats = stats
         if stats.get("compacted"):
+            self._reset_fit()
+            self.last_compression_rough_tokens = int(self._estimate_tokens_fn(compacted))
+            self.awaiting_real_usage_after_compression = True
             self.compression_count += 1
             self.last_prompt_tokens = int(stats.get("tokens_after") or self.last_prompt_tokens)
         return compacted
@@ -339,6 +364,7 @@ class EnergyIRWaveContextEngine(ContextEngine):
 
     def on_session_reset(self) -> None:
         super().on_session_reset()
+        self._reset_fit()
         self._compactor.reset()
 
     def get_status(self) -> Dict[str, Any]:

@@ -6,6 +6,17 @@ exercised indirectly via _make_agent's branch (guarded on provider == 'nous').
 """
 
 from unittest.mock import MagicMock
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def legacy_nous_profile(monkeypatch):
+    # These tests cover old saved Nous sessions. No provider is contacted.
+    monkeypatch.setattr("robin.models._effort_config", lambda: {"tiers": [
+        {"id": "quick", "model": "legacy-quick"},
+        {"id": "balanced", "model": "deepseek/deepseek-v4-flash"},
+        {"id": "max", "model": "deepseek/deepseek-v4-pro"},
+    ]})
 
 
 class _FakeAgent:
@@ -77,3 +88,17 @@ def test_apply_effort_to_max_tier():
     session = {"agent": agent, "effort": "max"}
     s._apply_effort_to_agent(session)
     assert agent.model == "deepseek/deepseek-v4-pro"
+
+def test_crystal_changes_wave_effort_without_swapping_weights(monkeypatch):
+    import tui_gateway.server as s
+    name = "qwen36_v12_winner_crystal"
+    tiers = ["quick", "max", "balanced"]
+    monkeypatch.setattr("robin.models._effort_config", lambda: {"tiers": [
+        {"id": tier, "model": name, "provider": "together"} for tier in tiers
+    ]})
+    agent = _FakeAgent(model=name, provider="together", base_url="http://127.0.0.1:8765/v1")
+    for tier in tiers:
+        s._apply_effort_to_agent({"agent": agent, "effort": tier})
+        assert agent.reasoning_config == {"enabled": tier != "quick", "effort": tier}
+        assert agent.switch_calls == []
+        assert agent.model == name

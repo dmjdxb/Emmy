@@ -21,7 +21,7 @@ def _read_emmy_env_value(var_name: str) -> str:
     if val:
         return val
     try:
-        from robin.env_loader import load_env
+        from robin.config import load_env
 
         env_map = load_env() or {}
         return str(env_map.get(var_name) or "").strip()
@@ -30,20 +30,17 @@ def _read_emmy_env_value(var_name: str) -> str:
 
 
 def _save_emmy_env_value(var_name: str, value: str) -> None:
+    from robin.config import remove_env_value, save_env_value
+
     clean_v = (value or "").strip()
+    if "\n" in clean_v or "\r" in clean_v:
+        raise ValueError("Architect settings must be single-line values")
     if clean_v:
+        save_env_value(var_name, clean_v)
         os.environ[var_name] = clean_v
     else:
+        remove_env_value(var_name)
         os.environ.pop(var_name, None)
-    try:
-        from robin.env_loader import delete_env_value, save_env_value
-
-        if clean_v:
-            save_env_value(var_name, clean_v)
-        else:
-            delete_env_value(var_name)
-    except Exception:
-        pass
 
 
 def _build_architect_client() -> Any:
@@ -241,7 +238,7 @@ def get_frontier_architect_ui_status() -> Dict[str, Any]:
     cached_res = client.resolver._read_cache(ckey)
     return {
         "ok": True,
-        "configured": not budget["policy"]["local_only_locked"],
+        "configured": client.is_configured(),
         "key_is_set": True,
         "key_redacted": prof.key_redacted,
         "base_url": bu,

@@ -2460,7 +2460,7 @@ def _parse_model_ids(resp: "Any") -> List[str]:
 
 
 @app.post("/api/providers/validate")
-async def validate_provider_credential(body: EnvVarUpdate, request: Request):
+def validate_provider_credential(body: EnvVarUpdate, request: Request):
     """Live-probe a provider credential before it's saved.
 
     Returns {ok, reachable, message}. ok=True means the provider accepted the
@@ -2579,7 +2579,7 @@ def _load_persistent_swarm_backend():
 @app.get("/api/frontier-architect/status")
 async def api_frontier_architect_status():
     try:
-        return _load_persistent_swarm_backend().get_frontier_architect_ui_status()
+        return await asyncio.to_thread(lambda: _load_persistent_swarm_backend().get_frontier_architect_ui_status())
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
@@ -2588,25 +2588,52 @@ async def api_frontier_architect_status():
 async def api_frontier_architect_configure(request: Request):
     try:
         payload = await request.json()
-        return _load_persistent_swarm_backend().configure_frontier_architect_ui(payload or {})
+        return await asyncio.to_thread(lambda: _load_persistent_swarm_backend().configure_frontier_architect_ui(payload or {}))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
+# A cancelled desktop request cannot cancel a billed call running in a thread.
+# Keep one worker per dashboard and let it settle even if the caller times out.
+_frontier_probe_task = None
+_FRONTIER_PROBE_WAIT = 110.0
+
+
 @app.post("/api/frontier-architect/probe")
 async def api_frontier_architect_probe():
+    global _frontier_probe_task
+    if _frontier_probe_task is not None and not _frontier_probe_task.done():
+        raise HTTPException(status_code=409, detail="A model check is already running. Reopen Providers shortly to refresh.")
+    task = asyncio.create_task(asyncio.to_thread(
+        lambda: _load_persistent_swarm_backend().probe_frontier_architect_ui(run_live_handshake=True)
+    ))
+    _frontier_probe_task = task
+    # Consume late errors without logging credentials or provider response bodies.
+    task.add_done_callback(lambda t: None if t.cancelled() else t.exception())
+    done, _ = await asyncio.wait({task}, timeout=_FRONTIER_PROBE_WAIT)
+    if not done:
+        raise HTTPException(status_code=504, detail="Model check still running. Reopen Providers shortly to refresh. Avoid another paid request.")
     try:
-        return _load_persistent_swarm_backend().probe_frontier_architect_ui(run_live_handshake=True)
+        result = task.result()
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if getattr(exc, "http_status", None) == 429:
+            if getattr(exc, "reason", None) == "insufficient_quota":
+                detail = "Provider quota exhausted (HTTP 429). Check the project billing and usage limits."
+            else:
+                detail = "Provider returned HTTP 429. Check the project quota and rate limits before retrying."
+            raise HTTPException(status_code=429, detail=detail) from exc
+        raise HTTPException(status_code=400, detail="Model check failed. Check provider access, model, network and spending limits.") from exc
+    if not result.get("resolved_model"):
+        raise HTTPException(status_code=400, detail="No model confirmed. Check your saved Architect key and budget.")
+    return result
 
 
 @app.get("/api/persistent-swarm/status")
 async def api_persistent_swarm_status(campaign_id: str = ""):
     try:
-        return _load_persistent_swarm_backend().get_persistent_swarm_ui_status(campaign_id=campaign_id)
+        return await asyncio.to_thread(lambda: _load_persistent_swarm_backend().get_persistent_swarm_ui_status(campaign_id=campaign_id))
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 

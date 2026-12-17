@@ -93,7 +93,10 @@ fi
 
 # Optional local scientific bundle. Use sibling checkouts and refuse a missing dependency.
 if [ "${EMMY_STAGE_ENERGYIR:-0}" = "1" ]; then
-  "$VENV_PY" -m pip install --break-system-packages --only-binary=:all: scipy==1.17.1 sympy==1.14.0 spglib==2.6.0 z3-solver==4.15.4.0
+  "$VENV_PY" -m pip install --break-system-packages --only-binary=:all: scipy==1.17.1 sympy==1.14.0 spglib==2.6.0 z3-solver==4.15.4.0 gmsh==4.15.2
+  if [ "$(uname -s)" = Darwin ]; then
+    "$VENV_PY" -m pip install --break-system-packages --only-binary=:all: pyobjc-framework-Metal==13.1
+  fi
   "$VENV_PY" "$REPO_ROOT/scripts/stage_integrity_candidate.py" "$BUNDLE_ROOT" "$AGENT_DIR"
   ENERGYIR_DECIDE_DISABLE_HTTP_TAP=1 "$VENV_PY" -I -B "$REPO_ROOT/scripts/check_energyir_backend.py" "$AGENT_DIR"
 fi

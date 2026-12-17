@@ -122,3 +122,17 @@ docs = ["Unrelated heading.", "The seal must tolerate differential pressure of 2
 ans = api.decisions.create(input=docs, questions={"q": dict(type="span", prompt="differential pressure")})
 require(ans["answers"]["q"]["document"] == 1 and replay_decision(ans, docs), "span replay")
 print("PASS Crystal seed, Z3 and multi-document evidence replay")
+
+# Check the shipped profile in isolation without contacting a model.
+from types import SimpleNamespace
+from robin import config as profile_config
+from robin.models import effort_to_model
+from tui_gateway.server import _apply_effort_to_agent
+
+with patch.object(profile_config, "load_config", return_value=cfg):
+    agent = SimpleNamespace(model=crystal, provider="together")
+    for tier in ("quick", "max", "balanced"):
+        require(effort_to_model(tier) == (crystal, "together"), "effort model")
+        _apply_effort_to_agent({"agent": agent, "effort": tier})
+        require(agent.reasoning_config == {"enabled": tier != "quick", "effort": tier}, "Wave effort")
+print("PASS Crystal, Wave tiers and delegated endpoints")

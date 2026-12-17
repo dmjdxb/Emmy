@@ -715,15 +715,15 @@ def physir_verify_handler(args: dict[str, Any], **_kw: Any) -> str:
 
             env = dict(os.environ)
             py_paths = [physir_src]
-            for extra_p in (
-                Path.home() / "code" / "MathIR" / "python",
-                Path.home() / "code" / "EnergyIR-edb" / "python",
-                Path.home() / "code" / "EnergyIR-edb" / "src",
-            ):
-                if extra_p.is_dir():
-                    py_paths.append(str(extra_p))
-            if env.get("PYTHONPATH"):
-                py_paths.append(env["PYTHONPATH"])
+            if py_bin == sys.executable:
+                from importlib.util import find_spec
+                for name in ("sdsc_engines", "energy", "energyir"):
+                    spec = find_spec(name)
+                    if spec and spec.submodule_search_locations:
+                        py_paths.append(str(Path(next(iter(spec.submodule_search_locations))).parent))
+            else:
+                py_paths.extend(str(Path.home() / "code" / path) for path in
+                                ("MathIR/python", "EnergyIR-edb/python", "EnergyIR-edb/src"))
             env["PYTHONPATH"] = os.pathsep.join(py_paths)
             env["PYTHONDONTWRITEBYTECODE"] = "1"
             for _tk in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "MKL_NUM_THREADS"):
@@ -791,23 +791,25 @@ def physir_verify_handler(args: dict[str, Any], **_kw: Any) -> str:
                 out["campaign_execution"] = camp
                 if "counts" in camp:
                     cts = camp["counts"]
-                    out.update({
-                        "verified": "computed",
-                        "passed": cts.get("executed_total") == 30,
-                        "summary": (
-                            f"[M4 MAX TAPEOUT-SAFE SUITE] {cts.get('executed_total')}/34 PASS "
-                            f"({cts.get('bucket_1_passed')} Bucket-1 + {cts.get('bucket_2_3d_ladders_passed')} 3D Ladders, "
-                            f"{cts.get('bucket_3_honestly_gated')} Hardware/Archive Gated, $0.00 cloud spend)."
-                        ),
-                    })
+                    items = camp["campaigns"]
+                    ran = [item for item in items if item["executed"]]
+                    passed = [item for item in ran if item["decision"]["decision"] == "PASS"
+                              and item["evidence_guard"]["fresh_physical_evidence"]]
+                    complete = (len({i["id"] for i in items}) == len(items)
+                                == cts["tracked_total_with_3d_bssn"] == len(passed)
+                                == cts["passed_total"] == cts["executed_total"] > 0)
+                    out.update(verified="computed", passed=complete,
+                               summary=f"{len(passed)}/{len(ran)} local campaign checks passed, "
+                                       f"{len(items)-len(ran)} gated. $0.00 cloud spend.")
                 else:
                     c_item = camp.get("campaign") or {}
                     dec = (c_item.get("decision") or {}).get("decision", "UNKNOWN")
-                    out.update({
-                        "verified": "computed" if dec == "PASS" else "assumed",
-                        "passed": dec == "PASS",
-                        "summary": f"[M4 MAX BENCHMARK {c_item.get('id')}] Verdict: {dec} ($0.00 cloud spend).",
-                    })
+                    ran = c_item.get("executed") is True
+                    fresh = (c_item.get("evidence_guard") or {}).get("fresh_physical_evidence")
+                    scope = c_item.get("record", {}).get("solver_metadata", {}).get("scope", "")
+                    out.update(verified="computed" if ran else "assumed",
+                               passed=bool(ran and fresh and dec == "PASS"),
+                               summary=f"[M4 MAX BENCHMARK {c_item.get('id')}] {dec}. {scope} ($0.00 cloud spend).")
 
             if sub_res.get("proof_bundle"):
                 pb = sub_res["proof_bundle"]
@@ -1297,10 +1299,10 @@ def cfd3d_unstructured_amr_handler(args: dict[str, Any], **_kw: Any) -> str:
         "    has_metal = False\n"
         "if case == 'spherical_blast_3d':\n"
         "    b = run_3d_spherical_blast_amr(nx=6, ny=6, nz=6, amr_cycles=int(req.get('amr_cycles', 2)), use_metal_gpu=has_metal)\n"
-        "    print(json.dumps({'verified': 'computed', 'passed': b.mass_rel_conservation_defect < 1e-12, 'initial_cells': b.initial_cells, 'final_cells': b.final_cells, 'mass_defect': b.mass_rel_conservation_defect, 'energy_defect': b.energy_rel_conservation_defect, 'gcl_defect': b.gcl_max_closure_defect, 'summary': f'[3D AMR BLAST] {b.initial_cells}->{b.final_cells} cells, mass_err={b.mass_rel_conservation_defect:.2e}, energy_err={b.energy_rel_conservation_defect:.2e}.'}))\n"
+        "    print(json.dumps({'verified': 'computed', 'passed': max(abs(b.mass_rel_conservation_defect),abs(b.energy_rel_conservation_defect)) < 1e-12 and b.gcl_max_closure_defect < 1e-11, 'initial_cells': b.initial_cells, 'final_cells': b.final_cells, 'mass_defect': b.mass_rel_conservation_defect, 'energy_defect': b.energy_rel_conservation_defect, 'gcl_defect': b.gcl_max_closure_defect, 'summary': f'[3D AMR BLAST] {b.initial_cells}->{b.final_cells} cells, mass_err={b.mass_rel_conservation_defect:.2e}, energy_err={b.energy_rel_conservation_defect:.2e}.'}))\n"
         "else:\n"
         "    r = run_onera_m6_3d_unstructured_amr(mach=float(req.get('mach', 0.8395)), alpha_deg=float(req.get('alpha_deg', 3.06)), amr_cycles=int(req.get('amr_cycles', 1)), use_metal_gpu=has_metal)\n"
-        "    print(json.dumps({'verified': 'computed', 'passed': r.cl > 0.0 and r.gcl_max_closure_defect < 1e-11, 'initial_cells': r.initial_cells, 'final_cells': r.final_cells, 'n_wedge6_prisms': r.n_wedge6_prisms, 'cl': round(r.cl, 5), 'cd': round(r.cd, 5), 'cd_wmles': round(r.cd_viscous_wmles, 5), 'min_cp_upper': round(r.min_cp_upper, 4), 'summary': f'[3D STEP CAD ONERA M6 AMR] {r.initial_cells}->{r.final_cells} cells ({r.n_wedge6_prisms} wedge6 prisms), CL={r.cl:.4f}, CD={r.cd:.4f} (WMLES={r.cd_viscous_wmles:.5f}).'}))\n"
+        "    print(json.dumps({'verified': 'computed', 'passed': r.experimental_comparison['validated'], 'experimental_comparison': r.experimental_comparison, 'numerical_checks_passed': r.gcl_max_closure_defect < 1e-11 and all(__import__('math').isfinite(x) for x in (r.cl,r.cd,r.peak_local_mach)), 'initial_cells': r.initial_cells, 'final_cells': r.final_cells, 'n_wedge6_prisms': r.n_wedge6_prisms, 'cl': round(r.cl, 5), 'cd': round(r.cd, 5), 'cd_wmles': round(r.cd_viscous_wmles, 5), 'min_cp_upper': round(r.min_cp_upper, 4), 'summary': f'[3D STEP CAD ONERA M6 AMR] {r.initial_cells}->{r.final_cells} cells ({r.n_wedge6_prisms} wedge6 prisms), CL={r.cl:.4f}, CD={r.cd:.4f} (WMLES={r.cd_viscous_wmles:.5f}). Experimental agreement unverified.'}))\n"
     )
     try:
         return json.dumps(_run_physir_ext_json(code, dict(args)))

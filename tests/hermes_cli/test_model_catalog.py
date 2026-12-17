@@ -23,6 +23,11 @@ def isolated_home(tmp_path, monkeypatch):
     import importlib
     from robin import model_catalog
     importlib.reload(model_catalog)
+    # The shipping local profile opts out. Exercise remote-catalog behavior
+    # with an explicit opt-in and fixtures, never a live service.
+    monkeypatch.setattr("robin.config.load_config", lambda: {"model_catalog": {
+        "enabled": True, "url": "https://catalog.invalid/models.json"
+    }})
     yield home
     model_catalog.reset_cache()
 
@@ -135,8 +140,10 @@ class TestFetchSuccess:
 class TestFetchFailure:
     def test_network_failure_returns_empty_when_no_cache(self, isolated_home):
         from robin import model_catalog
-        with patch.object(model_catalog, "_fetch_manifest", return_value=None):
+        with patch.object(model_catalog, "_fetch_manifest", return_value=None) as fetch:
             result = model_catalog.get_catalog(force_refresh=True)
+            assert model_catalog.get_catalog() == {}
+            assert fetch.call_count == 1
         assert result == {}
 
     def test_network_failure_falls_back_to_disk_cache(self, isolated_home):
@@ -195,7 +202,7 @@ class TestFallbackChain:
             return _valid_manifest()
 
         with patch.object(model_catalog, "_fetch_manifest", side_effect=fake_fetch):
-            result = model_catalog._fetch_manifest_with_fallback(self.PRIMARY, 5.0)
+            result = model_catalog._fetch_manifest_with_fallback(self.PRIMARY, 5.0, (self.FALLBACK,))
 
         assert result is not None
         assert calls == [self.PRIMARY], "fallback URLs must not be touched on primary success"
@@ -211,7 +218,7 @@ class TestFallbackChain:
             return _valid_manifest()
 
         with patch.object(model_catalog, "_fetch_manifest", side_effect=fake_fetch):
-            result = model_catalog._fetch_manifest_with_fallback(self.PRIMARY, 5.0)
+            result = model_catalog._fetch_manifest_with_fallback(self.PRIMARY, 5.0, (self.FALLBACK,))
 
         assert result is not None
         assert calls == [self.PRIMARY, self.FALLBACK]
@@ -220,11 +227,11 @@ class TestFallbackChain:
         from robin import model_catalog
 
         with patch.object(model_catalog, "_fetch_manifest", return_value=None) as fetch:
-            result = model_catalog._fetch_manifest_with_fallback(self.PRIMARY, 5.0)
+            result = model_catalog._fetch_manifest_with_fallback(self.PRIMARY, 5.0, (self.FALLBACK,))
 
         assert result is None
         # Primary + every fallback URL was attempted exactly once.
-        assert fetch.call_count == 1 + len(model_catalog.DEFAULT_CATALOG_FALLBACK_URLS)
+        assert fetch.call_count == 2
 
     def test_dedupes_when_primary_equals_fallback(self, isolated_home):
         """Operator who configured ``model_catalog.url`` to the raw GitHub URL
@@ -232,7 +239,7 @@ class TestFallbackChain:
         from robin import model_catalog
 
         with patch.object(model_catalog, "_fetch_manifest", return_value=None) as fetch:
-            model_catalog._fetch_manifest_with_fallback(self.FALLBACK, 5.0)
+            model_catalog._fetch_manifest_with_fallback(self.FALLBACK, 5.0, (self.FALLBACK,))
 
         assert fetch.call_count == 1, f"expected 1 call, got {fetch.call_count}"
 
@@ -249,8 +256,13 @@ class TestFallbackChain:
                 return None
             return manifest
 
-        with patch.object(model_catalog, "_fetch_manifest", side_effect=fake_fetch):
+        from functools import partial
+        chain = partial(model_catalog._fetch_manifest_with_fallback, fallback_urls=(self.FALLBACK,))
+        with patch.object(model_catalog, "_fetch_manifest", side_effect=fake_fetch), \
+             patch.object(model_catalog, "_fetch_manifest_with_fallback", chain), \
+             patch("robin.config.load_config", return_value={"model_catalog": {"enabled": True, "url": self.PRIMARY}}):
             result = model_catalog.get_catalog(force_refresh=True)
+        assert calls == [self.PRIMARY, self.FALLBACK]
 
         assert result == manifest
         assert self.FALLBACK in calls
@@ -289,6 +301,12 @@ class TestCuratedAccessors:
 
 
 class TestDisabled:
+    def test_local_default_never_fetches(self, isolated_home):
+        from robin import model_catalog
+        with patch("robin.config.load_config", return_value={}), patch.object(model_catalog, "_fetch_manifest") as fetch:
+            assert model_catalog.get_catalog(force_refresh=True) == {}
+            fetch.assert_not_called()
+
     def test_disabled_config_short_circuits(self, isolated_home):
         from robin import model_catalog
         with patch.object(
@@ -403,7 +421,9 @@ class TestIntegrationWithModelsModule:
             # is computed from the same source the picker uses internally
             # (``curated["nous"] = get_curated_nous_model_ids()``), so the test
             # stays an invariant — it can't rot as the curated/manifest list grows.
-            with patch.object(
+            with patch("requests.get", side_effect=OSError("offline picker")), patch(
+                "urllib.request.urlopen", side_effect=OSError("offline picker")
+            ), patch.object(
                 model_catalog, "_fetch_manifest", return_value=_valid_manifest()
             ), patch("robin.models.check_nous_free_tier", return_value=False), patch(
                 "robin.models.union_with_portal_free_recommendations",
