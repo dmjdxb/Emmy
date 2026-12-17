@@ -7,6 +7,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import tempfile
 
 emmy = Path(__file__).resolve().parents[1]
 root = Path(os.environ.get("EMMY_ENGINE_SOURCES", emmy.parent))
@@ -67,7 +68,14 @@ kernel = root / "Causa-Engine/lean/.lake/build/bin/cspe-general-id-kernel"
 dest_kernel = site / "cspe/bin" / kernel.name
 if kernel.is_file() and not kernel.is_symlink():
     dest_kernel.parent.mkdir(exist_ok=True)
-    shutil.copy2(kernel, dest_kernel)
+    # Overwriting a previously loaded Mach-O in place can leave macOS with
+    # cached code-signing state for its old inode. Always install a fresh file.
+    with tempfile.TemporaryDirectory(dir=dest_kernel.parent) as directory:
+        candidate = Path(directory) / kernel.name
+        shutil.copy2(kernel, candidate)
+        if platform.system() == "Darwin":
+            subprocess.run(["/usr/bin/codesign", "--verify", "--strict", str(candidate)], check=True)
+        os.replace(candidate, dest_kernel)
 elif dest_kernel.exists():
     raise RuntimeError("stale Causa kernel in staging directory")
 system = platform.system()

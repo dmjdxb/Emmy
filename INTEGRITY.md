@@ -1,11 +1,11 @@
 # Emmy scientific qualification • 17 December 2026
 
-**Hold the release.** The macOS arm64 candidate is 1.2.56-rc.2. The table separates existing tests from tests that provide the previously missing equations, data or scope. This record supersedes conflicting scores in the historical notes below.
+**Hold the release.** These results cover the staged working source after macOS 1.2.56-rc.2. The installed app and the signed candidate do not contain these latest changes. The table separates existing tests from tests that provide the previously missing equations, data or scope. This record supersedes conflicting scores in the historical notes below.
 
 | Check | Result | What the result establishes |
 |---|---:|---|
 | E₈ root pairs | 28,680 of 28,680 | All unordered distinct pairs of the 240 roots. No false proof flags. All developer reflection words replayed. |
-| Historical geometry | 46 of 75 | 29 original predicates still fail. |
+| Historical geometry | 50 of 75 | 25 original predicates still fail. Four more Lean checks now pass. |
 | Geometry with explicit models | 75 of 75 | New fixtures with specified equations and observations. |
 | Historical Decide | 62 of 85 | 23 predicates still fail. |
 | Separate Decide checks | 23 of 23 | Narrower checks described below. No combined score. |
@@ -14,9 +14,54 @@
 | Hamiltonian tests | 12 recovered, 12 perturbations rejected | Independent symbolic differentiation on generated polynomials. |
 | Residual correction | 4 recovered, 16 altered receipts rejected | Local replay rejected edits even after recomputing hashes. |
 
+## What ran through Emmy
+
+The registered scientific tool processed a periodic lattice model, two disagreeing exhibits, a binary potential-outcome table and a two-action loss model in one invocation. A resident IJ request proposed [1, 0]. Exact conservation failed. Fitting the residual on training samples recovered [3/2, 3/4]. The candidate passed the algebraic check and sampled drift checks at 16 and 18 sites. Lean 4.33.1 verified the denominator-cleared bond power identity. The policy chose to wait under the supplied losses. Causa computed 1/2 observed, 1 under intervention and 0 for necessity under the supplied response distribution. These are separate conclusions under separate assumptions.
+
+The test used an isolated staged Emmy backend, the original process on 127.0.0.1 port 8765 and one Crystal request for generation. The service reported 13.536 GB active before and after. Its legacy health response omits the model ID. The client requested and checked the returned ID qwen36_v12_winner_crystal. This checks routing, with no independent hash of in-memory weights. The updated service reports the Crystal directory name as well. Decide used the live 128-dimensional pooled token embedding route with compositional features and generated zero output tokens. This test did not inspect final transformer-layer activations. No outside model was called in the local run.
+
+The new source retains direct specialist calls, MTW, the resident IJ service, MM, Wave, MathIR, PhysIR, Decide, Causa and optional scientific Swarm escalation. The synthetic exercise covers the paths described above. It does not qualify every cartridge, interface, multi-day campaign, recovery path or independent frontier problem. The Architect remains confined to strategic Swarm use. A cached model list alone no longer qualifies the automatic selection. A successful account-specific handshake, the failure threshold, prompt approval, policy and ledger checks govern the automatic stalled-ring path.
+
+## Correctness changes
+
+* Geometry distinguishes measured fault detection from index round trips. Residuals determine the reported cells. Generalized CRT accepts compatible non-coprime positive moduli, checks all residues with integer arithmetic and rejects fractional inputs. Large solutions remain exact even when the four-coordinate representation cannot encode them.
+* Independent 8D blocks carry their reflection words. Coupled systems require separate constraints. A 1,024-coordinate case passed and a changed last block failed. A zero defect on the checked loop says nothing about vanishing cohomology of the entire space.
+* The proof cache includes the actual right-hand side and ordered rewrites. A changed theorem runs Lean again. Port continuity is measured only from an actual stored state. The claim covers the instantaneous page change. Evolution after the change is a separate calculation.
+* A failed visual audit leaves the total request unverified while preserving the mathematical result. Scene receipts bind the VGB, GLB, HTML and PNG bytes. To check saved files, provide a trusted directory to replay_geometry via artifact_dir. Ordinary replay regenerates the artifacts in isolation.
+* Decide retains both sides of conflicting direct assertions with document and UTF-8 range. It distinguishes explicit negation, absence of a matching proposition and conflicting statements within a restricted grammar. Other language needs review. Chat ranks evidence across exhibits and tracks truncation. Both the original cap and an override can appear. The effective cap calculation exposes the dependence assumptions.
+* Wave now minimizes and maximizes each marginal over the joint Boolean model. The uncertainty set allows the original optimal weighted absolute correction beyond the specified score intervals. These are sensitivity bounds. Each endpoint may come from a different distribution. They carry no empirical coverage guarantee. For a two-way exclusion with scores 0.88 and 0.91, the tied minimum-correction intervals are [0.09, 0.88] and [0.12, 0.91]. The evidence alone does not select a uniquely correct point. Thirty generated four-variable override cases matched independently derived Fréchet bounds.
+* Replay checks stable execution fields, the original causal assumptions, scientific diagnostics and the proposed disclosure. The scientific check rejected three rehashed alterations. The macOS staging script now replaces the Causa kernel atomically and executes it in the backend checks. In-place overwrite previously caused macOS to terminate the verifier for an invalid signature.
+
+## Cases still open in the historical suites
+
+| Geometry family | Count | What is missing from the original case |
+|---|---:|---|
+| C08 | 5 | Port state before the swap, needed for an observed energy difference |
+| C09 | 5 | Vacancy matrix, precursor and target nodes, and reaction graph |
+| C12 | 5 | Evolution equations or a period map and the partition criterion |
+| C13 | 5 | Motion path, obstacle geometry and spatial uncertainty |
+| C14 | 5 | Domain data from which to derive the scene and findings |
+
+| Decide predicate IDs | Count | Evidence needed or invalid inference |
+|---|---:|---|
+| 121, 549, 910 | 3 | Deletion sensitivity does not establish causal necessity |
+| 175, 207, 397, 489, 853 | 5 | The specified counterfactuals require response functions or adequate identification assumptions and a proof for that query |
+| 213, 315, 401, 494, 803 × 3, 913, 946 | 9 | A revised draft and a second screen do not prove all requirements satisfied |
+| 346, 699 | 2 | An incompatible pair of marginal scores gives a declared constraint violation. A cohomological claim would require an actual obstruction class |
+| 796, 798 | 2 | Probe value requires losses and likelihoods. An environment probe alone grants no authority |
+| 854, 856 | 2 | Matching known identifiers leaves unknown identifiers, document metadata and statistical leakage risk unmeasured |
+
+Retain these failures in the baseline. The model-complete checks separately show where the implementation can compute the intended result. Reinstating the old flags or fabricating missing measurements would invalidate the audit.
+
+## Reproduction
+
+Use the isolated science-enabled backend Python with -I and assertions enabled. Run Emmy/scripts/check_energyir_backend.py with the staged backend root for the offline checks. Run Emmy/scripts/check_resident_science.py with the existing service available, an explicit ENERGYIR_LEAN_BIN path and the local profile. The second script uses a temporary home. It never launches a second model. The source tests include EnergyIR tests/test_design_routes.py, Wave tests/test_joint_sensitivity.py and Emmy tests/test_emmy_integrity_routes.py.
+
+The staged suites passed 66 existing checks, 44 route and integrity checks and 35 Wave checks. The revised extended suite passed 15 of 15. Its predecessor passed 10 of 15. The focused Emmy test run passed 39 of 39. These counts overlap and should never be added to produce a single benchmark score. A wider earlier Emmy replay reported 175 failures and four modules that did not collect. Follow-up tests fixed some causes. A clean full-suite pass remains outstanding.
+
 ## What the two engines do
 
-Geometry checks specific symmetries and obstructions, propagates bounded uncertainty, checks energy balance and can generate scenes tied to the solver input. Four C07 checks now request fresh Lean verification. The remaining five groups of five use stored port states, explicit vacancy equations and graph inputs, an affine period map, motion paths and obstacles, and five data-driven scenes. The affine check certifies a contraction under its stated assumptions. It cannot infer unspecified dynamics. Missing data must remain visible to the caller. Passing these reconstructed fixtures cannot establish the historical headline.
+Geometry checks specific symmetries and obstructions, propagates bounded uncertainty, checks energy balance and can generate scenes tied to the solver input. The C07 warm path now proves each changed system on a cache miss. The remaining five groups of five use stored port states, explicit vacancy equations and graph inputs, an affine period map, motion paths and obstacles, and five data-driven scenes. The affine check certifies a contraction under its stated assumptions. It cannot infer unspecified dynamics. Missing data must remain visible to the caller. Passing these reconstructed fixtures cannot establish the historical headline.
 
 Decide reads evidence across documents and can check byte spans, model consistency, explicit constraints, expected losses and proposed edits. The 23 separate checks cover nine draft, jurisdiction and engineering cases, five underdetermined counterfactuals, three sensitivity checks, two joint feasibility checks, two redaction replays, one value-of-information calculation and one action gate. Deletion sensitivity alone gives no real-world causal or governing-clause conclusion. Redaction checks apply to the supplied identifiers and canonical text only.
 
@@ -47,9 +92,11 @@ The 34-case local campaign recorded 29 passes, one experimental miss and four ca
 
 Emmy routes local work to qwen36_v12_winner_crystal on loopback. Quick, balanced and max pass their effort to Wave while sharing the resident weights. External reasoning remains confined to the authorized Swarm path. The signed-in user controls its key, prompt approval and limits. A settings handshake only checks provider access. The app now distinguishes a pending request from a provider refusal, blocks concurrent probes and rejects incomplete and unexpected replies.
 
-In the bounded live test, model discovery returned HTTP 200. The fixed connection check returned HTTP 429. The provider accepted the separate synthetic ring request after 41 rejected proposals but ended it with a failed status and no usable proposal. The harness supplied controlled failures to test escalation. This was not an autonomous research result. No repeat submission was made. No usage record established a final provider charge.
+In the bounded live test, model discovery returned HTTP 200. The fixed connection check returned HTTP 429. The provider accepted the separate synthetic ring request after 41 rejected proposals but ended it with a failed status and no usable proposal. The harness supplied controlled failures to test escalation. This was a controlled test of escalation. No repeat submission was made. No usage record established a final provider charge.
 
-The extracted backend passed 66 focused checks. A separate test exercised the packaged installer function, checked Python imports and profile preservation and rejected a mismatched archive digest. A complete signed desktop launch and independent frontier research evaluation remain required. Energy and memory traffic claims require hardware measurements.
+The previously signed macOS 1.2.56-rc.2 disk image passed the local launch and reopen checks, with the dashboard ready in 43.81 and 2.58 seconds respectively. Gatekeeper rejected the unnotarized candidate. Those launch results apply only to the previous image. Independent frontier validation, hardware energy and DRAM measurements, live Architect success, full desktop acceptance of the repaired source and production signing and notarization remain open.
+
+The Emmy GitHub Actions release uses a version tag or manual dispatch. Its macOS distribution includes a disk image, an updater ZIP and a separate backend archive. The EnergyIR wheel workflow is separate. No release is authorized by this test report.
 
 ---
 

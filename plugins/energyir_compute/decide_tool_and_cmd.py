@@ -145,6 +145,49 @@ def _standalone_decide_fallback(args):
     return result
 
 
+def resident_scientific_tool(route, payload):
+    """Use the resident loopback service only. Never start another worker or follow redirects."""
+    from http.client import HTTPConnection, HTTPException
+
+    if route not in ("decide", "geometric_wave_reason"):
+        raise ValueError("unsupported route")
+
+    def request(method, endpoint, body=None):
+        conn = HTTPConnection("127.0.0.1", 8765, timeout=1 if method == "GET" else 120)
+        try:
+            conn.request(method, endpoint, body=body, headers={"Content-Type": "application/json"})
+            response = conn.getresponse()
+            if response.status != 200:
+                return None
+            data = json.loads(response.read())
+            return data if isinstance(data, dict) else None
+        finally:
+            conn.close()
+
+    try:
+        health = request("GET", "/health") or {}
+        if (health.get("engine") != "energyir_emmy_local_mtw_ij_wave_swarm_v1"
+                or health.get("status") != "ok"
+                or health.get("crystal") != "qwen36_v12_winner_crystal"
+                or health.get("scientific_tools_protocol") != 2):
+            return None
+        result = request("POST", "/v1/" + route, json.dumps(payload, allow_nan=False).encode())
+        if not result:
+            return None
+        if route == "geometric_wave_reason":
+            if (result.get("backend") != "checked_v1_http"
+                    or result.get("task_kind") != payload["mode"].strip().lower()
+                    or result.get("verified") is not result.get("passed")):
+                return None
+        elif payload.get("mode", "create") == "create" and (
+                result.get("verified") is not False or result.get("status") != "MODEL_ESTIMATE"
+                or result.get("manifest", {}).get("version") != 2):
+            return None
+        return result
+    except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
 def _execute_decide_core(args: Dict[str, Any]) -> Dict[str, Any]:
     """Run EnergyIR Decide via (A) in-process C11 SIMD, (B) local `:8765/v1/decide`, or (C) standalone fallback."""
     mode = str(args.get("mode") or "create").strip().lower()
@@ -180,19 +223,18 @@ def _execute_decide_core(args: Dict[str, Any]) -> Dict[str, Any]:
                 "lm_head_unmapped": True,
                 "output_tokens": 0,
             }
-        if mode=="chat_digest" and len(docs)!=1: return dict(status="UNSUPPORTED",reason="one document required")
         if mode=="engineering":
             from physir.decide.spec_errata_decide import screen_engineering_spec_and_errata
             return screen_engineering_spec_and_errata(docs)
         if mode == "chat_digest":
-            return decisions.chat_attachment_digest(
-                docs[0],
+            return decisions.chat_portfolio_digest(
+                docs,
                 user_query=str(args.get("user_query") or ""),
                 max_context_chars=int(args.get("max_context_chars") or 48_000),
             )
         if mode == "audit_batch":
             return decisions.audit_batch(documents=docs)
-        if mode in ("redact_hipaa","chat_digest") and len(docs)!=1:
+        if mode == "redact_hipaa" and len(docs)!=1:
             return dict(status="UNSUPPORTED",reason="one document required")
         if mode=="prescribe" and not jur: return dict(status="JURISDICTION_REQUIRED")
         if mode == "auto_discover":
@@ -205,7 +247,7 @@ def _execute_decide_core(args: Dict[str, Any]) -> Dict[str, Any]:
             return decisions.run_super_step(input=docs, jurisdiction=jur)
         if mode!="create": return dict(status="UNSUPPORTED",verified=False)
         q_map = args.get("questions") or {
-            "primary_check": {"type": "noul", "prompt": "cap breach liability override"},
+            "primary_check": {"type": "noul", "prompt": "override"},
             "primary_span": {"type": "span", "target": "cap breach liability override"},
         }
         return decisions.create(
@@ -215,6 +257,14 @@ def _execute_decide_core(args: Dict[str, Any]) -> Dict[str, Any]:
             causal_spec=args.get("causal_spec"),
             auto_prescribe=bool(args.get("auto_prescribe", False)),
         )
+    except (ImportError, OSError) as exc:
+        if isinstance(exc, ImportError):
+            remote = resident_scientific_tool("decide", dict(args, mode=mode))
+            if remote is not None:
+                return remote
+            if mode == "create":
+                return _standalone_decide_fallback(args)
+        return dict(status="UNAVAILABLE", verified=False, answers={}, reason=str(exc))
     except Exception as exc:
         return dict(status="UNAVAILABLE",verified=False,answers={},reason=f"{type(exc).__name__}: {exc}")
 

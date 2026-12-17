@@ -76,6 +76,23 @@ for name in ("energy", "cspe", "sdsc_engines", "physir", "energyir_wave"):
     require(Path(sys.modules[name].__file__).resolve().is_relative_to(root), name)
 print("PASS archive imports, native libraries, geometry, decision and joint replay")
 
+# Execute a real packaged graph witness. A valid file signature alone cannot
+# establish that the OS will actually launch this copy of the Lean kernel.
+from cspe.energyir_bridge import _default_lean_general_id_kernel
+
+kernel = _default_lean_general_id_kernel()
+require(kernel and kernel.resolve().is_relative_to(root), "missing packaged Causa kernel")
+spec = dict(query_kind="do", treatment="X", outcome="Y", directed_edges=[["X", "Y"]],
+            variables=[dict(name=name, role=role, time=i, observed=True, value=0.5)
+                       for i, (name, role) in enumerate([("X", "treatment"), ("Y", "outcome")])])
+observations = ["Synthetic observation"]
+causal = api.decisions.create(input=observations, causal_spec=spec,
+                              questions=dict(x=dict(type="span", target="observation")))
+graph = causal["causal_grounding"]
+require(graph["intervention_graph_lean_verified"] and not graph["identified"]
+        and replay_decision(causal, observations, causal_spec=spec), "Causa graph witness")
+print("PASS packaged Lean kernel execution and causal replay")
+
 model = dict(
     family="polynomial", flow=[[[1, [0, 1]]], [[-1, [1, 0]]]], basis=[[2, 0], [0, 2]]
 )

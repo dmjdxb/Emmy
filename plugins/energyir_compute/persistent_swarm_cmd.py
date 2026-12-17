@@ -258,7 +258,7 @@ def get_frontier_architect_ui_status() -> Dict[str, Any]:
                 "output_usd_per_1m": cached_res.pricing.output_usd_per_1m,
                 "stepped_down_from": list(cached_res.stepped_down_from),
             }
-            if cached_res is not None
+            if cached_res is not None and cached_res.handshake_verified
             else None
         ),
         "budget": budget,
@@ -406,7 +406,7 @@ def execute_persistent_swarm_command(args_str: str = "") -> str:
         arch = st["architect"]
         pol = arch["budget"]["policy"]
         arch_line = (
-            f"Frontier Architect: `{'LOCKED_LOCAL ($0)' if pol['local_only_locked'] else ('READY (' + arch['provider']['display_name'] + ')' if arch['key_is_set'] else 'OFF (100% Local $0)')}`"
+            f"Frontier Architect: `{'LOCKED_LOCAL ($0)' if pol['local_only_locked'] else (('READY (' if arch.get('resolved_model') else 'KEY SAVED, UNVERIFIED (') + arch['provider']['display_name'] + ')' if arch['key_is_set'] else 'OFF (100% Local $0)')}`"
         )
         if arch.get("resolved_model"):
             rm = arch["resolved_model"]

@@ -1512,6 +1512,9 @@ GEOMETRIC_WAVE_REASON_SCHEMA = {
                     "integer_wave",
                     "cayley_wave",
                     "rg_multiscale_zoom",
+                    "rg_index_roundtrip",
+                    "boundary_oracle_crt_congruence",
+                    "high_dim_chordal_patchwork",
                     "chi3_soliton_boxball",
                     "zonotope_riemann_split",
                     "autocompile_h1_law",
@@ -1577,10 +1580,13 @@ def geometric_wave_reason_handler(args: dict[str, Any], **_kw: Any) -> str:
             out["verification_status"] = "checked" if rec.verified else "unknown"
             out["passed"] = bool(rec.verified)
             out["backend"] = "checked_v1"
-        except ModuleNotFoundError as exc:
-            if exc.name != "energy": raise
-            from geometric_wave_standalone import run_standalone_geometric_wave_reason
-            out = run_standalone_geometric_wave_reason(mode_str,call_params)
+        except ImportError:
+            from decide_tool_and_cmd import resident_scientific_tool
+
+            out = resident_scientific_tool("geometric_wave_reason", dict(mode=mode_str, params=call_params))
+            if out is None:
+                from geometric_wave_standalone import run_standalone_geometric_wave_reason
+                out = run_standalone_geometric_wave_reason(mode_str,call_params)
 
         if call_params.get("render_3d"):
             from document_qa_critic import critique_verified_3d_artifact
@@ -1595,6 +1601,10 @@ def geometric_wave_reason_handler(args: dict[str, Any], **_kw: Any) -> str:
             else:
                 out["passed"] = False
                 out["visual_critic_audit"] = dict(passed=False, issues=["Missing scene"])
+            out["mathematics_verified"] = out["verified"]
+            if not out["passed"]:
+                out["verified"] = False
+                out["verification_status"] = "visual_check_failed"
         out["summary"] = f"{mode_str} | {out['verified']} | {out['result_payload'].get('claim','see receipt')}"
         return json.dumps(out)
     except Exception as exc:
@@ -1620,6 +1630,10 @@ def science_handler(args,**kwargs):
         from energy.products.energyir_ij.swarm_engine import EnergyIRSwarmEngine,SwarmConfig
         sw=EnergyIRSwarmEngine(config=SwarmConfig(n_agents=64,auto_discover_spin_cartridges=False),pin_slc_memory=False)
         try:
+            if args.get("external_on_stall") is True:
+                from persistent_swarm_cmd import _build_architect_client
+
+                sw.campaign_architect = _build_architect_client()
             rep=sw.run_scientific_inquiry(args)
         finally:
             sw.close()
