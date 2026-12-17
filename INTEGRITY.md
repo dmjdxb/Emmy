@@ -1,3 +1,89 @@
+# Emmy scientific qualification update • 17 December 2026
+
+**Release remains on hold.** This update supersedes the earlier run counts below. No installer was published or installed. The backend profile is configured for one resident `qwen36_v12_winner_crystal` for local inference. The external Architect remains a limited Swarm proposal route. The offline tests do not start a model, call a provider or modify the user's budget.
+
+## Regression and scientific evidence
+
+| Workload | Result | Boundary of the result |
+|---|---:|---|
+| Emmy replay across 151 files | 5,913 passed, 3 skipped, 0 failed | Covers the 65 files with the 126 open failures. The original historical repository-wide run was larger. |
+| Command routing and web follow-up | 160 passed | Includes an additional test of plugin routing when Slack reaches its native menu limit. |
+| Focused Emmy integration | 40 passed | Includes the Swarm start, completion and pause checks under the 8 GiB reserve. |
+| Staged backend | 69 integrity, 44 routing, 15 extended and 35 Wave tests passed | Overlapping tests. Counts should not be added. |
+| Geometry | 28,680 root pairs passed | Both implementations agreed and every developer reflection word replayed. |
+| Geometry suites | 50/75 historical, 75/75 supplied models | The latter supplies missing equations, state and physical observations. |
+| Decide suites | 62/85 historical, 85/85 reviewed | 23 revised obligations explicitly include cases where the correct answer is unresolved. |
+| ContractNLI | 1,153/1,188 top-three evidence hits | BM25 found 872. Evidence overlap says nothing about the governing legal conclusion. |
+| Reference checks | 600/600 Z3 comparisons | Twelve Hamiltonian recoveries, twelve rejected perturbations, four residual recoveries and sixteen rejected altered receipts were checked separately. |
+
+One legacy OAuth test now verifies the EnergyIR-only chat catalog and checks the separate adapter metadata. The runtime repairs include the macOS launcher, Windows gateway identification, service account paths, GUI logging, context recovery, worker tool visibility and invalid web queries. Test changes separate Linux service fixtures and provider assumptions from the host machine. They also update legacy profile paths, names, and the distinction between a deferred tool and an unavailable one. Both backend import locations receive the runtime files in staging.
+
+The original failures are preserved as an audit trail. An energy continuity claim needs before-and-after state. A dynamics certificate needs equations or a period map. An obstacle claim needs geometry and uncertainty. Evidence removal measures sensitivity, and a consistent model can still be factually incorrect. The detailed cases and predicate numbers remain below.
+
+## Independent scientific references
+
+The staged scientific route searched 44 terms for a conserved quantity, then replayed the proof. A separate dynamics calculation integrated nine initial conditions per family for one period. The [JPL periodic orbit catalogue](https://ssd-api.jpl.nasa.gov/doc/periodic_orbits.html) supplied held-out data, including the southern L2 family added for this review. Both tests used the same error limits.
+
+| Earth–Moon halo family | Catalogue rows | Maximum absolute Jacobi discrepancy | Largest return error | Largest Jacobi drift |
+|---|---:|---:|---:|---:|
+| Northern L1 | 5,731 | 5.77 × 10⁻¹⁵ | 1.64 × 10⁻¹⁰ | 2.06 × 10⁻¹¹ |
+| Southern L2 | 1,535 | 5.33 × 10⁻¹⁵ | 2.97 × 10⁻¹⁰ | 2.38 × 10⁻¹⁰ |
+
+A perturbed invariant failed both reference comparisons. These are reproducible comparisons with public data and numerical integration. Independent specialist review and frontier-level generalization remain open.
+
+## Comparative energy
+
+Each method ran six times after warm-up, alternating execution order. Both geometric methods replayed their witnesses. The lookup method only covers the 240-root orbit and excludes table construction. Both retrieval methods ingested the same 123 contracts and ranked evidence for 2,091 questions. The hidden-state HTTP tap was off.
+
+| Second run, whole Mac | Median seconds | CPU J | GPU J | DRAM J |
+|---|---:|---:|---:|---:|
+| Geometry, 28,680 pairs | 3.538 | 46.45 | 0.797 | 4.723 |
+| Precomputed root paths | 0.551 | 7.12 | 0.192 | 0.742 |
+| Decide | 3.035 | 64.17 | 0.766 | 4.053 |
+| BM25 | 1.955 | 42.48 | 0.473 | 2.595 |
+
+In the first run with overlapping regression work, CPU medians were 79.81 J for Decide and 89.21 J for BM25. The ordering changed. IOReport measures shared hardware channels. The second run also had background activity. No wall-power, per-process energy, byte traffic or general efficiency multiplier follows from these numbers.
+
+## Persistent Swarm
+
+The user-facing lifecycle test exercised dormant startup, configuration, local campaign completion, cold history checks and preservation of the completed checkpoint. The separate cross-scale tests exercise Lean restart, a conditional reduction and two numerical simulations. Those three stopped below the unchanged 8 GiB reserve. The final daemon changes still require a successful integrated rerun.
+
+The CFD and atomistic paths had returned six fields to a caller expecting five. Each now returns one numerical verdict and the saved result. New receipts bind the saved artifact bytes, and reload verifies the signature chain, stored result and verdict. Older payload-only receipts cannot authenticate file bytes. The thermal check now requires an explicit lower bound for the Lorenz number. A feasible or incomplete constraint can no longer fall through to an unrelated Hubbard certificate. Three isolated tests passed for the adapter contracts, thermal boundary and signed replay. The adapter tests use substitutes and the replay test uses a synthetic signed history.
+
+## ONERA M6 pressure and convergence
+
+The [NASA Glenn Test 2308 archive](https://www.grc.nasa.gov/www/wind/valid/m6wing/m6wing.html) provides the measured comparison. Each calculation sampled all 271 taps at seven span stations. The pressure gate divides the RMS difference of seven station minima by the mean absolute experimental minimum and adds 0.002. The adjusted result must be below 4.5%. The full-curve RMSE in the next table is an absolute pressure coefficient difference.
+
+The revised solver rejects nonphysical RK2 trials and recomputes both stages from the accepted state. Repeated halving beyond a factor of 256 now fails explicitly. Before that limit was added, one intermediate grid dropped to a CFL of 3.55 × 10⁻¹⁶. That run must be rejected. Another earlier CFL 0.60 study clipped 68 cells on its middle level. The independent CFL 0.80 fine run used 35,808 cells and 4,200 steps with no clipping or rejected trials. It produced 10.02% adjusted error, still over the limit. A separate limiter experiment did not improve this metric.
+
+### Final common settings
+
+All levels used 2,400 steps at initial CFL 0.42, with leading-edge spacing equal to one sixth of the wing spacing. Pressure data entered only after each solve.
+
+| Cells | Taps | Full curve RMSE | Adjusted minimum error | Difference from prior curve | Rejected trials |
+|---:|---:|---:|---:|---:|---:|
+| 15,451 | 271 | 0.24401 | 10.10% | — | 0 |
+| 23,425 | 271 | 0.20457 | 12.21% | 0.18675 | 0 |
+| 35,808 | 271 | 0.17844 | 12.25% | 0.19348 | 0 |
+
+The ratio of successive inter-grid differences was 1.036. The last two grids do not meet the accuracy limit. A fixed iteration count and these differences do not demonstrate grid independence. More work is needed to separate time relaxation, boundary conditions, prism resolution and spatial discretization. No change was made to the measured data or the acceptance threshold.
+
+A separate Python calculation reproduced both reported errors and both inter-grid differences from the 813 saved pressure comparisons to within 10⁻¹². Run `python3 qualification/2026-12-17/replay_pressure.py` from the Emmy repository. The calculation checks the arithmetic of the saved data. It does not independently solve the flow.
+
+All 16 PhysIR software checks passed, including rejection of invalid RK2 updates, coverage, two Metal witness tests and enforcement of the strict pressure limit. Emmy returned numerical diagnostics with experimental acceptance false. The earlier **1.38085%** belongs to the relative spatial L² error of a separate triangular finite-element Poisson verification at 16 subdivisions. It is unrelated to the wind-tunnel pressure measurement.
+
+## Release and evidence
+
+The new backend was serialized, compressed, decompressed and checked against the staging tree in a stream. The check covered 23,684 regular files and 10 symlinks. It verified the repaired module bytes without retaining another large extraction. A new end-user installation and relaunch remain unqualified. The earlier 1.2.56-rc.2 app and DMG passed the signature check. Neither had a stapled ticket. Gatekeeper rejected the app as an unnotarized Developer ID build.
+
+GitHub returned five Apple credential names. Validity was not tested and no secrets were retrieved. The engine read token and scientific staging and revision settings were absent from repository-level listings. A private-engine build requires authorized access and the pinned revisions. No release was created, no Apple submission occurred and no paid request was made in this update.
+
+The machine-readable record is in [the qualification directory](qualification/2026-12-17/evidence.json). It includes both energy trials, reference results, revision IDs and the final mesh series. Local raw results are under `EnergyIR-Qualification/closure/final-review`. Relevant files include `wide.log`, `focused.log`, `lifecycle2.log`, `replaytest.log`, `metal-final.log`, `final-grid/study.json`, `preflight.log` and `stream.log`.
+
+## Prior qualification record
+
+The following historical report preserves the original baseline. Use the update above for current results.
+
 # Emmy scientific qualification • 17 December 2026
 
 **Hold the release.** Updated after live Swarm qualification and the physical mesh study. These results cover the staged working source after macOS 1.2.56-rc.2. The installed app and the signed candidate do not contain these latest changes. The table separates existing tests from tests that provide the previously missing equations, data or scope. This record supersedes conflicting scores in the historical notes below.

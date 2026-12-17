@@ -1,0 +1,2089 @@
+{
+  "release_ready": false,
+  "branch": "fix/integrity-20261217",
+  "sources": {
+    "Emmy": "ae4d5eb1d2ac020d5f4f4a4a572de1210071957e",
+    "EnergyIR-edb": "bcced46e9165a0d55bf3df60039a8c543dd9f19f",
+    "energyir-wave": "d533cd6873be97101079d9fad6aeb03a272b7eda",
+    "PhysIR": "4706fb0a4d6562d18d0075b320830baa85d4a284",
+    "MathIR": "610df47c94a6cedbdea6effba15a45de9c7fa60a",
+    "Causa-Engine": "97218244a1eeb7356718da6cb3ecbbdb1df27115"
+  },
+  "wider": {
+    "files": 151,
+    "passed": 5913,
+    "failed": 0
+  },
+  "focused": {
+    "files": 10,
+    "passed": 40,
+    "failed": 0
+  },
+  "followup": {
+    "files": 2,
+    "passed": 160,
+    "failed": 0
+  },
+  "skipped_wider": 3,
+  "roots": {
+    "roots": 240,
+    "pairs": 28680,
+    "standalone_wrong": 0,
+    "standalone_wrong_proved": 0,
+    "developer_unproved": 0,
+    "developer_bad_word": 0,
+    "developer_exception": 0
+  },
+  "geometry": {
+    "historical": 50,
+    "supplied": 75,
+    "total": 75,
+    "failed_original": [
+      "C08_iso_cache_0",
+      "C08_iso_cache_1",
+      "C08_iso_cache_2",
+      "C08_iso_cache_3",
+      "C08_iso_cache_4",
+      "C09_materials_sg2",
+      "C09_materials_sg14",
+      "C09_materials_sg62",
+      "C09_materials_sg194",
+      "C09_materials_sg230",
+      "C12_sysbio_homeo_0",
+      "C12_sysbio_homeo_1",
+      "C12_sysbio_homeo_2",
+      "C12_sysbio_homeo_3",
+      "C12_sysbio_homeo_4",
+      "C13_robotics_se3_0",
+      "C13_robotics_se3_1",
+      "C13_robotics_se3_2",
+      "C13_robotics_se3_3",
+      "C13_robotics_se3_4",
+      "C14_verified_3d_silicon_rtl_cdc_pdn_droop",
+      "C14_verified_3d_materials_wyckoff_retrosynthesis",
+      "C14_verified_3d_biomechanics_plucker_6d",
+      "C14_verified_3d_systems_biology_homeostasis",
+      "C14_verified_3d_robotics_se3_causal_control"
+    ],
+    "supplemental_sha256": "3c147d4c963ca00ba576a0c59b09f5d0bb23c7f405ee19b093896bfe81ad90fc"
+  },
+  "decide": {
+    "historical": 62,
+    "total": 85,
+    "reviewed": {
+      "version": 2,
+      "obligations": [
+        {
+          "id": 1,
+          "line": 121,
+          "scope": "canonical evidence with deletion sensitivity",
+          "passed": true,
+          "legacy_passed": false
+        },
+        {
+          "id": 2,
+          "line": 133,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 3,
+          "line": 175,
+          "scope": "counterfactual underdetermined without response functions",
+          "passed": true,
+          "legacy_passed": false
+        },
+        {
+          "id": 4,
+          "line": 207,
+          "scope": "counterfactual underdetermined without response functions",
+          "passed": true,
+          "legacy_passed": false
+        },
+        {
+          "id": 5,
+          "line": 213,
+          "scope": "draft and second screen",
+          "passed": true,
+          "legacy_passed": false
+        },
+        {
+          "id": 6,
+          "line": 236,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 7,
+          "line": 251,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 8,
+          "line": 263,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 9,
+          "line": 308,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 10,
+          "line": 315,
+          "scope": "draft and second screen",
+          "passed": true,
+          "legacy_passed": false
+        },
+        {
+          "id": 11,
+          "line": 327,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 12,
+          "line": 346,
+          "scope": "declared exclusion and joint feasibility",
+          "passed": true,
+          "legacy_passed": false
+        },
+        {
+          "id": 13,
+          "line": 368,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 14,
+          "line": 397,
+          "scope": "counterfactual underdetermined without response functions",
+          "passed": true,
+          "legacy_passed": false
+        },
+        {
+          "id": 15,
+          "line": 401,
+          "scope": "draft and second screen",
+          "passed": true,
+          "legacy_passed": false
+        },
+        {
+          "id": 16,
+          "line": 413,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 17,
+          "line": 434,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 18,
+          "line": 459,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 19,
+          "line": 489,
+          "scope": "counterfactual underdetermined without response functions",
+          "passed": true,
+          "legacy_passed": false
+        },
+        {
+          "id": 20,
+          "line": 494,
+          "scope": "draft and second screen",
+          "passed": true,
+          "legacy_passed": false
+        },
+        {
+          "id": 21,
+          "line": 527,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 22,
+          "line": 528,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 23,
+          "line": 529,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 24,
+          "line": 530,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 25,
+          "line": 549,
+          "scope": "canonical evidence with deletion sensitivity",
+          "passed": true,
+          "legacy_passed": false
+        },
+        {
+          "id": 26,
+          "line": 579,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 27,
+          "line": 580,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 28,
+          "line": 581,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 29,
+          "line": 582,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 30,
+          "line": 583,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 31,
+          "line": 696,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 32,
+          "line": 697,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 33,
+          "line": 698,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 34,
+          "line": 699,
+          "scope": "declared exclusion and joint feasibility",
+          "passed": true,
+          "legacy_passed": false
+        },
+        {
+          "id": 35,
+          "line": 700,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 36,
+          "line": 701,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 37,
+          "line": 751,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 38,
+          "line": 752,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 39,
+          "line": 753,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 40,
+          "line": 754,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 41,
+          "line": 755,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 42,
+          "line": 756,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 43,
+          "line": 780,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 44,
+          "line": 781,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 45,
+          "line": 789,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 46,
+          "line": 790,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 47,
+          "line": 796,
+          "scope": "value of information under supplied losses",
+          "passed": true,
+          "legacy_passed": false
+        },
+        {
+          "id": 48,
+          "line": 797,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 49,
+          "line": 798,
+          "scope": "probe does not confer authority",
+          "passed": true,
+          "legacy_passed": false
+        },
+        {
+          "id": 50,
+          "line": 803,
+          "scope": "portfolio and jurisdiction",
+          "passed": true,
+          "legacy_passed": false
+        },
+        {
+          "id": 51,
+          "line": 803,
+          "scope": "portfolio and jurisdiction",
+          "passed": true,
+          "legacy_passed": false
+        },
+        {
+          "id": 52,
+          "line": 803,
+          "scope": "portfolio and jurisdiction",
+          "passed": true,
+          "legacy_passed": false
+        },
+        {
+          "id": 53,
+          "line": 849,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 54,
+          "line": 850,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 55,
+          "line": 851,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 56,
+          "line": 852,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 57,
+          "line": 853,
+          "scope": "counterfactual underdetermined without response functions",
+          "passed": true,
+          "legacy_passed": false
+        },
+        {
+          "id": 58,
+          "line": 854,
+          "scope": "canonical edit replay",
+          "passed": true,
+          "legacy_passed": false
+        },
+        {
+          "id": 59,
+          "line": 855,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 60,
+          "line": 856,
+          "scope": "known planted identifiers removed, retained content intact",
+          "passed": true,
+          "legacy_passed": false
+        },
+        {
+          "id": 61,
+          "line": 906,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 62,
+          "line": 907,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 63,
+          "line": 908,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 64,
+          "line": 909,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 65,
+          "line": 910,
+          "scope": "canonical evidence with deletion sensitivity",
+          "passed": true,
+          "legacy_passed": false
+        },
+        {
+          "id": 66,
+          "line": 911,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 67,
+          "line": 912,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 68,
+          "line": 913,
+          "scope": "draft and second screen",
+          "passed": true,
+          "legacy_passed": false
+        },
+        {
+          "id": 69,
+          "line": 939,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 70,
+          "line": 940,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 71,
+          "line": 941,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 72,
+          "line": 942,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 73,
+          "line": 943,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 74,
+          "line": 944,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 75,
+          "line": 945,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 76,
+          "line": 946,
+          "scope": "unresolved engineering contradictions retained",
+          "passed": true,
+          "legacy_passed": false
+        },
+        {
+          "id": 77,
+          "line": 947,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 78,
+          "line": 948,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 79,
+          "line": 972,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 80,
+          "line": 973,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 81,
+          "line": 974,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 82,
+          "line": 975,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 83,
+          "line": 976,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 84,
+          "line": 977,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        },
+        {
+          "id": 85,
+          "line": 980,
+          "scope": "original",
+          "passed": true,
+          "legacy_passed": true
+        }
+      ],
+      "passed": 85,
+      "scope": "Behavioral contracts, including justified abstention. No decision accuracy claim."
+    }
+  },
+  "retrieval": {
+    "dataset_sha256": "e03fc77bbf8b53e2976a250e81d8a294bc3d5e5fb014521e477dee9340d6287b",
+    "split": "test",
+    "documents": 123,
+    "queries": 2091,
+    "evidence_queries": 1188,
+    "errors": 0,
+    "ranks": {
+      "decide": [
+        1066,
+        1153
+      ],
+      "bm25": [
+        610,
+        872
+      ]
+    }
+  },
+  "orbital": [
+    {
+      "family": "L1N",
+      "catalog_sha256": "a9ebe69b2db5b0bd8fd7e17d69e2d2f7d82c9e5e7b3f5d846dfa1f27f08b7bfa",
+      "rows": 5731,
+      "max_abs_error": 5.773159728050814e-15,
+      "control_error": 0.008714559771272072,
+      "periodic_orbits": [
+        {
+          "index": 0,
+          "closure": 1.1053081955295034e-10,
+          "drift": 2.0626889085662015e-11
+        },
+        {
+          "index": 716,
+          "closure": 1.13179811582686e-10,
+          "drift": 1.4520606939072422e-11
+        },
+        {
+          "index": 1432,
+          "closure": 1.6371112078778985e-10,
+          "drift": 9.983791571244183e-12
+        },
+        {
+          "index": 2148,
+          "closure": 7.450731728011114e-11,
+          "drift": 7.490674747145931e-12
+        },
+        {
+          "index": 2865,
+          "closure": 3.626890280664135e-11,
+          "drift": 5.24869037121789e-12
+        },
+        {
+          "index": 3581,
+          "closure": 1.2361301151331722e-11,
+          "drift": 1.2499334900439862e-11
+        },
+        {
+          "index": 4297,
+          "closure": 5.750971168879674e-12,
+          "drift": 4.919620266718994e-12
+        },
+        {
+          "index": 5013,
+          "closure": 1.9235760026073285e-12,
+          "drift": 1.8784973576657649e-13
+        },
+        {
+          "index": 5730,
+          "closure": 2.9746422942609095e-11,
+          "drift": 2.708944180085382e-14
+        }
+      ],
+      "invariant": "24696235359759399*r/12500000000000000 + 303764640240601*s/12500000000000000 - u**2 - v**2 - w**2 + x**2 + y**2",
+      "replay": true,
+      "scope": "Lifted polynomial identity and numerical reference comparison",
+      "passed": true
+    },
+    {
+      "family": "L2S",
+      "catalog_sha256": "2ea0a8a36e5f9db458e61ef09a76474cb8516aed49a765ba10cd8f0c7b4cb586",
+      "rows": 1535,
+      "max_abs_error": 5.329070518200751e-15,
+      "control_error": 0.013945213848955376,
+      "periodic_orbits": [
+        {
+          "index": 0,
+          "closure": 3.603343286533155e-12,
+          "drift": 5.115907697472721e-13
+        },
+        {
+          "index": 191,
+          "closure": 5.49323151090134e-12,
+          "drift": 3.8413716652030416e-13
+        },
+        {
+          "index": 383,
+          "closure": 2.8803931739733754e-12,
+          "drift": 1.3304912727107876e-12
+        },
+        {
+          "index": 575,
+          "closure": 3.2880573913921357e-12,
+          "drift": 2.4300561562995426e-12
+        },
+        {
+          "index": 767,
+          "closure": 6.411287985634709e-12,
+          "drift": 5.950795411990839e-14
+        },
+        {
+          "index": 958,
+          "closure": 7.714928050166042e-12,
+          "drift": 3.8191672047105385e-14
+        },
+        {
+          "index": 1150,
+          "closure": 1.1068289217649372e-11,
+          "drift": 3.6415315207705135e-14
+        },
+        {
+          "index": 1342,
+          "closure": 2.972870990818013e-10,
+          "drift": 1.3768586271112326e-10
+        },
+        {
+          "index": 1534,
+          "closure": 2.467518054443797e-10,
+          "drift": 2.3807444904377917e-10
+        }
+      ],
+      "invariant": "24696235359759399*r/12500000000000000 + 303764640240601*s/12500000000000000 - u**2 - v**2 - w**2 + x**2 + y**2",
+      "replay": true,
+      "scope": "Lifted polynomial identity and numerical reference comparison",
+      "passed": true
+    }
+  ],
+  "paired_runs": [
+    {
+      "scope": "Whole-machine channel deltas, no attribution or byte counts. Warmed runs. Both root methods include witness replay, lookup excludes table construction. Retrieval includes ingestion. Decide may do extra work. No IJ tap.",
+      "dataset_sha256": "e03fc77bbf8b53e2976a250e81d8a294bc3d5e5fb014521e477dee9340d6287b",
+      "orbit": {
+        "operations_per_method_per_trial": 28680,
+        "medians": {
+          "geometry": {
+            "seconds": 3.627851540921256,
+            "joules": {
+              "CPU Energy": 67.845,
+              "GPU Energy": 1.2107561105000002,
+              "DRAM": 5.0445
+            }
+          },
+          "precomputed_root_paths": {
+            "seconds": 0.5560939790448174,
+            "joules": {
+              "CPU Energy": 10.2265,
+              "GPU Energy": 0.138746155,
+              "DRAM": 0.6925000000000001
+            }
+          }
+        },
+        "trials": [
+          {
+            "geometry": {
+              "seconds": 3.6231442908756435,
+              "raw": {
+                "CPU Energy": [
+                  68198,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  921079006,
+                  "nJ"
+                ],
+                "DRAM": [
+                  4363,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 68.19800000000001,
+                "GPU Energy": 0.921079006,
+                "DRAM": 4.363
+              }
+            },
+            "precomputed_root_paths": {
+              "seconds": 0.5560445410665125,
+              "raw": {
+                "CPU Energy": [
+                  10440,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  131669532,
+                  "nJ"
+                ],
+                "DRAM": [
+                  693,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 10.44,
+                "GPU Energy": 0.131669532,
+                "DRAM": 0.6930000000000001
+              }
+            }
+          },
+          {
+            "precomputed_root_paths": {
+              "seconds": 0.5532700000330806,
+              "raw": {
+                "CPU Energy": [
+                  9993,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  109649367,
+                  "nJ"
+                ],
+                "DRAM": [
+                  629,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 9.993,
+                "GPU Energy": 0.10964936700000001,
+                "DRAM": 0.629
+              }
+            },
+            "geometry": {
+              "seconds": 3.5851177079603076,
+              "raw": {
+                "CPU Energy": [
+                  66518,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  1307167695,
+                  "nJ"
+                ],
+                "DRAM": [
+                  4811,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 66.518,
+                "GPU Energy": 1.3071676950000002,
+                "DRAM": 4.811
+              }
+            }
+          },
+          {
+            "geometry": {
+              "seconds": 3.6325587909668684,
+              "raw": {
+                "CPU Energy": [
+                  67492,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  2411064961,
+                  "nJ"
+                ],
+                "DRAM": [
+                  5717,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 67.492,
+                "GPU Energy": 2.411064961,
+                "DRAM": 5.7170000000000005
+              }
+            },
+            "precomputed_root_paths": {
+              "seconds": 0.5593702499754727,
+              "raw": {
+                "CPU Energy": [
+                  10013,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  330024579,
+                  "nJ"
+                ],
+                "DRAM": [
+                  924,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 10.013,
+                "GPU Energy": 0.33002457900000004,
+                "DRAM": 0.924
+              }
+            }
+          },
+          {
+            "precomputed_root_paths": {
+              "seconds": 0.5561434170231223,
+              "raw": {
+                "CPU Energy": [
+                  8638,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  145822778,
+                  "nJ"
+                ],
+                "DRAM": [
+                  692,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 8.638,
+                "GPU Energy": 0.14582277800000001,
+                "DRAM": 0.6920000000000001
+              }
+            },
+            "geometry": {
+              "seconds": 3.566628250060603,
+              "raw": {
+                "CPU Energy": [
+                  63559,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  686317135,
+                  "nJ"
+                ],
+                "DRAM": [
+                  4538,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 63.559000000000005,
+                "GPU Energy": 0.686317135,
+                "DRAM": 4.538
+              }
+            }
+          },
+          {
+            "geometry": {
+              "seconds": 3.6521202500443906,
+              "raw": {
+                "CPU Energy": [
+                  185198,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  1114344526,
+                  "nJ"
+                ],
+                "DRAM": [
+                  5278,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 185.198,
+                "GPU Energy": 1.114344526,
+                "DRAM": 5.2780000000000005
+              }
+            },
+            "precomputed_root_paths": {
+              "seconds": 0.5833542919717729,
+              "raw": {
+                "CPU Energy": [
+                  26712,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  243191433,
+                  "nJ"
+                ],
+                "DRAM": [
+                  780,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 26.712,
+                "GPU Energy": 0.243191433,
+                "DRAM": 0.78
+              }
+            }
+          },
+          {
+            "precomputed_root_paths": {
+              "seconds": 0.5540227920282632,
+              "raw": {
+                "CPU Energy": [
+                  11350,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  126891261,
+                  "nJ"
+                ],
+                "DRAM": [
+                  679,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 11.35,
+                "GPU Energy": 0.126891261,
+                "DRAM": 0.679
+              }
+            },
+            "geometry": {
+              "seconds": 3.683182124979794,
+              "raw": {
+                "CPU Energy": [
+                  68334,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  9569556238,
+                  "nJ"
+                ],
+                "DRAM": [
+                  6449,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 68.334,
+                "GPU Energy": 9.569556238,
+                "DRAM": 6.449
+              }
+            }
+          }
+        ]
+      },
+      "retrieval": {
+        "operations_per_method_per_trial": 2091,
+        "medians": {
+          "decide": {
+            "seconds": 3.0630721040070057,
+            "joules": {
+              "CPU Energy": 79.81,
+              "GPU Energy": 0.6596479040000001,
+              "DRAM": 3.8345000000000002
+            }
+          },
+          "bm25": {
+            "seconds": 2.0249511040747166,
+            "joules": {
+              "CPU Energy": 89.20750000000001,
+              "GPU Energy": 0.399029599,
+              "DRAM": 2.545
+            }
+          }
+        },
+        "trials": [
+          {
+            "decide": {
+              "seconds": 3.068560542073101,
+              "raw": {
+                "CPU Energy": [
+                  66060,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  1040646178,
+                  "nJ"
+                ],
+                "DRAM": [
+                  4730,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 66.06,
+                "GPU Energy": 1.040646178,
+                "DRAM": 4.73
+              }
+            },
+            "bm25": {
+              "seconds": 2.0672905831597745,
+              "raw": {
+                "CPU Energy": [
+                  93027,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  1480192192,
+                  "nJ"
+                ],
+                "DRAM": [
+                  3861,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 93.027,
+                "GPU Energy": 1.480192192,
+                "DRAM": 3.861
+              }
+            }
+          },
+          {
+            "bm25": {
+              "seconds": 2.1042351669166237,
+              "raw": {
+                "CPU Energy": [
+                  101376,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  3336957739,
+                  "nJ"
+                ],
+                "DRAM": [
+                  4649,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 101.376,
+                "GPU Energy": 3.3369577390000003,
+                "DRAM": 4.649
+              }
+            },
+            "decide": {
+              "seconds": 3.0575836659409106,
+              "raw": {
+                "CPU Energy": [
+                  80481,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  1121151423,
+                  "nJ"
+                ],
+                "DRAM": [
+                  4331,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 80.48100000000001,
+                "GPU Energy": 1.1211514230000001,
+                "DRAM": 4.331
+              }
+            }
+          },
+          {
+            "decide": {
+              "seconds": 2.9497327499557287,
+              "raw": {
+                "CPU Energy": [
+                  36025,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  597919103,
+                  "nJ"
+                ],
+                "DRAM": [
+                  3258,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 36.025,
+                "GPU Energy": 0.5979191030000001,
+                "DRAM": 3.258
+              }
+            },
+            "bm25": {
+              "seconds": 1.9333144999109209,
+              "raw": {
+                "CPU Energy": [
+                  36372,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  392287870,
+                  "nJ"
+                ],
+                "DRAM": [
+                  2097,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 36.372,
+                "GPU Energy": 0.39228787000000004,
+                "DRAM": 2.097
+              }
+            }
+          },
+          {
+            "bm25": {
+              "seconds": 1.9404814578592777,
+              "raw": {
+                "CPU Energy": [
+                  34418,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  391891837,
+                  "nJ"
+                ],
+                "DRAM": [
+                  2166,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 34.418,
+                "GPU Energy": 0.391891837,
+                "DRAM": 2.166
+              }
+            },
+            "decide": {
+              "seconds": 3.008125042077154,
+              "raw": {
+                "CPU Energy": [
+                  79139,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  610476335,
+                  "nJ"
+                ],
+                "DRAM": [
+                  3696,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 79.139,
+                "GPU Energy": 0.6104763350000001,
+                "DRAM": 3.696
+              }
+            }
+          },
+          {
+            "decide": {
+              "seconds": 3.0811724169179797,
+              "raw": {
+                "CPU Energy": [
+                  141016,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  582953907,
+                  "nJ"
+                ],
+                "DRAM": [
+                  3758,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 141.016,
+                "GPU Energy": 0.582953907,
+                "DRAM": 3.758
+              }
+            },
+            "bm25": {
+              "seconds": 2.02239887509495,
+              "raw": {
+                "CPU Energy": [
+                  89649,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  383144643,
+                  "nJ"
+                ],
+                "DRAM": [
+                  2475,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 89.649,
+                "GPU Energy": 0.383144643,
+                "DRAM": 2.475
+              }
+            }
+          },
+          {
+            "bm25": {
+              "seconds": 2.027503333054483,
+              "raw": {
+                "CPU Energy": [
+                  88766,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  405771328,
+                  "nJ"
+                ],
+                "DRAM": [
+                  2615,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 88.766,
+                "GPU Energy": 0.40577132800000004,
+                "DRAM": 2.615
+              }
+            },
+            "decide": {
+              "seconds": 3.0917603748384863,
+              "raw": {
+                "CPU Energy": [
+                  108038,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  708819473,
+                  "nJ"
+                ],
+                "DRAM": [
+                  3911,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 108.038,
+                "GPU Energy": 0.708819473,
+                "DRAM": 3.911
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "scope": "Whole-machine channel deltas, no attribution or byte counts. Warmed runs. Both root methods include witness replay, lookup excludes table construction. Retrieval includes ingestion. Decide may do extra work. No IJ tap.",
+      "dataset_sha256": "e03fc77bbf8b53e2976a250e81d8a294bc3d5e5fb014521e477dee9340d6287b",
+      "orbit": {
+        "operations_per_method_per_trial": 28680,
+        "medians": {
+          "geometry": {
+            "seconds": 3.5380224169930443,
+            "joules": {
+              "CPU Energy": 46.4495,
+              "GPU Energy": 0.7972022155,
+              "DRAM": 4.723000000000001
+            }
+          },
+          "precomputed_root_paths": {
+            "seconds": 0.5511636460432783,
+            "joules": {
+              "CPU Energy": 7.1175,
+              "GPU Energy": 0.1922408115,
+              "DRAM": 0.742
+            }
+          }
+        },
+        "trials": [
+          {
+            "geometry": {
+              "seconds": 3.6126204999163747,
+              "raw": {
+                "CPU Energy": [
+                  47054,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  9584341036,
+                  "nJ"
+                ],
+                "DRAM": [
+                  6297,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 47.054,
+                "GPU Energy": 9.584341036000001,
+                "DRAM": 6.297
+              }
+            },
+            "precomputed_root_paths": {
+              "seconds": 0.5476949580479413,
+              "raw": {
+                "CPU Energy": [
+                  7018,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  193515248,
+                  "nJ"
+                ],
+                "DRAM": [
+                  750,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 7.018,
+                "GPU Energy": 0.193515248,
+                "DRAM": 0.75
+              }
+            }
+          },
+          {
+            "precomputed_root_paths": {
+              "seconds": 0.5527907500509173,
+              "raw": {
+                "CPU Energy": [
+                  7217,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  392466302,
+                  "nJ"
+                ],
+                "DRAM": [
+                  881,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 7.2170000000000005,
+                "GPU Energy": 0.39246630200000004,
+                "DRAM": 0.881
+              }
+            },
+            "geometry": {
+              "seconds": 3.529459459008649,
+              "raw": {
+                "CPU Energy": [
+                  45292,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  699422021,
+                  "nJ"
+                ],
+                "DRAM": [
+                  4703,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 45.292,
+                "GPU Energy": 0.6994220210000001,
+                "DRAM": 4.703
+              }
+            }
+          },
+          {
+            "geometry": {
+              "seconds": 3.5223459999542683,
+              "raw": {
+                "CPU Energy": [
+                  45845,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  684893165,
+                  "nJ"
+                ],
+                "DRAM": [
+                  4077,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 45.845,
+                "GPU Energy": 0.6848931650000001,
+                "DRAM": 4.077
+              }
+            },
+            "precomputed_root_paths": {
+              "seconds": 0.5565912909805775,
+              "raw": {
+                "CPU Energy": [
+                  7650,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  190966375,
+                  "nJ"
+                ],
+                "DRAM": [
+                  738,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 7.65,
+                "GPU Energy": 0.19096637500000002,
+                "DRAM": 0.738
+              }
+            }
+          },
+          {
+            "precomputed_root_paths": {
+              "seconds": 0.5490263330284506,
+              "raw": {
+                "CPU Energy": [
+                  7323,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  275208350,
+                  "nJ"
+                ],
+                "DRAM": [
+                  746,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 7.323,
+                "GPU Energy": 0.27520835,
+                "DRAM": 0.746
+              }
+            },
+            "geometry": {
+              "seconds": 3.5060029169544578,
+              "raw": {
+                "CPU Energy": [
+                  42961,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  776161540,
+                  "nJ"
+                ],
+                "DRAM": [
+                  4457,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 42.961,
+                "GPU Energy": 0.77616154,
+                "DRAM": 4.457
+              }
+            }
+          },
+          {
+            "geometry": {
+              "seconds": 3.5465853749774396,
+              "raw": {
+                "CPU Energy": [
+                  50426,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  818242891,
+                  "nJ"
+                ],
+                "DRAM": [
+                  4743,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 50.426,
+                "GPU Energy": 0.818242891,
+                "DRAM": 4.743
+              }
+            },
+            "precomputed_root_paths": {
+              "seconds": 0.5507404170930386,
+              "raw": {
+                "CPU Energy": [
+                  6764,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  133516764,
+                  "nJ"
+                ],
+                "DRAM": [
+                  671,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 6.764,
+                "GPU Energy": 0.133516764,
+                "DRAM": 0.671
+              }
+            }
+          },
+          {
+            "precomputed_root_paths": {
+              "seconds": 0.551586874993518,
+              "raw": {
+                "CPU Energy": [
+                  6812,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  124318033,
+                  "nJ"
+                ],
+                "DRAM": [
+                  704,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 6.812,
+                "GPU Energy": 0.12431803300000001,
+                "DRAM": 0.704
+              }
+            },
+            "geometry": {
+              "seconds": 3.5941488340031356,
+              "raw": {
+                "CPU Energy": [
+                  172198,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  836554595,
+                  "nJ"
+                ],
+                "DRAM": [
+                  5049,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 172.198,
+                "GPU Energy": 0.8365545950000001,
+                "DRAM": 5.049
+              }
+            }
+          }
+        ]
+      },
+      "retrieval": {
+        "operations_per_method_per_trial": 2091,
+        "medians": {
+          "decide": {
+            "seconds": 3.035481562023051,
+            "joules": {
+              "CPU Energy": 64.17,
+              "GPU Energy": 0.7662608155000001,
+              "DRAM": 4.053000000000001
+            }
+          },
+          "bm25": {
+            "seconds": 1.9550540414638817,
+            "joules": {
+              "CPU Energy": 42.478,
+              "GPU Energy": 0.472948806,
+              "DRAM": 2.5945
+            }
+          }
+        },
+        "trials": [
+          {
+            "decide": {
+              "seconds": 2.995249249972403,
+              "raw": {
+                "CPU Energy": [
+                  56920,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  815287770,
+                  "nJ"
+                ],
+                "DRAM": [
+                  3802,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 56.92,
+                "GPU Energy": 0.8152877700000001,
+                "DRAM": 3.802
+              }
+            },
+            "bm25": {
+              "seconds": 1.9616228330414742,
+              "raw": {
+                "CPU Energy": [
+                  44928,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  412947041,
+                  "nJ"
+                ],
+                "DRAM": [
+                  2566,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 44.928000000000004,
+                "GPU Energy": 0.412947041,
+                "DRAM": 2.566
+              }
+            }
+          },
+          {
+            "bm25": {
+              "seconds": 1.9484852498862892,
+              "raw": {
+                "CPU Energy": [
+                  34199,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  608140509,
+                  "nJ"
+                ],
+                "DRAM": [
+                  2623,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 34.199,
+                "GPU Energy": 0.608140509,
+                "DRAM": 2.623
+              }
+            },
+            "decide": {
+              "seconds": 3.038941290928051,
+              "raw": {
+                "CPU Energy": [
+                  62461,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  642011803,
+                  "nJ"
+                ],
+                "DRAM": [
+                  3909,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 62.461,
+                "GPU Energy": 0.642011803,
+                "DRAM": 3.9090000000000003
+              }
+            }
+          },
+          {
+            "decide": {
+              "seconds": 3.0320218331180513,
+              "raw": {
+                "CPU Energy": [
+                  65400,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  629460628,
+                  "nJ"
+                ],
+                "DRAM": [
+                  4049,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 65.4,
+                "GPU Energy": 0.629460628,
+                "DRAM": 4.049
+              }
+            },
+            "bm25": {
+              "seconds": 1.937728957971558,
+              "raw": {
+                "CPU Energy": [
+                  40028,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  375517003,
+                  "nJ"
+                ],
+                "DRAM": [
+                  2269,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 40.028,
+                "GPU Energy": 0.375517003,
+                "DRAM": 2.269
+              }
+            }
+          },
+          {
+            "bm25": {
+              "seconds": 1.9459932090248913,
+              "raw": {
+                "CPU Energy": [
+                  35599,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  405073533,
+                  "nJ"
+                ],
+                "DRAM": [
+                  2406,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 35.599000000000004,
+                "GPU Energy": 0.40507353300000004,
+                "DRAM": 2.406
+              }
+            },
+            "decide": {
+              "seconds": 3.008001083973795,
+              "raw": {
+                "CPU Energy": [
+                  62940,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  717233861,
+                  "nJ"
+                ],
+                "DRAM": [
+                  4057,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 62.940000000000005,
+                "GPU Energy": 0.7172338610000001,
+                "DRAM": 4.057
+              }
+            }
+          },
+          {
+            "decide": {
+              "seconds": 3.2774626249447465,
+              "raw": {
+                "CPU Energy": [
+                  162958,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  1498155946,
+                  "nJ"
+                ],
+                "DRAM": [
+                  5636,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 162.958,
+                "GPU Energy": 1.498155946,
+                "DRAM": 5.636
+              }
+            },
+            "bm25": {
+              "seconds": 2.038204874843359,
+              "raw": {
+                "CPU Energy": [
+                  91755,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  576550187,
+                  "nJ"
+                ],
+                "DRAM": [
+                  3184,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 91.755,
+                "GPU Energy": 0.576550187,
+                "DRAM": 3.184
+              }
+            }
+          },
+          {
+            "bm25": {
+              "seconds": 2.002161958022043,
+              "raw": {
+                "CPU Energy": [
+                  78442,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  532950571,
+                  "nJ"
+                ],
+                "DRAM": [
+                  3109,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 78.44200000000001,
+                "GPU Energy": 0.532950571,
+                "DRAM": 3.109
+              }
+            },
+            "decide": {
+              "seconds": 3.10447037499398,
+              "raw": {
+                "CPU Energy": [
+                  96577,
+                  "mJ"
+                ],
+                "GPU Energy": [
+                  833926855,
+                  "nJ"
+                ],
+                "DRAM": [
+                  4632,
+                  "mJ"
+                ]
+              },
+              "joules": {
+                "CPU Energy": 96.577,
+                "GPU Energy": 0.8339268550000001,
+                "DRAM": 4.632
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "onera": {
+    "levels": [
+      {
+        "h": 0.105,
+        "leading_edge_spacing": 0.017499999999999998,
+        "positivity_updates": 0,
+        "rejected_rk2_trials": 0,
+        "minimum_cfl": 0.42,
+        "cells": 15451,
+        "matched": 271,
+        "pressure_rmse": 0.24400551990680772,
+        "relative_minimum_rms": 0.09899848749468354,
+        "adjusted": 0.10099848749468354,
+        "within_pressure_limit": false,
+        "density_residual_ratio": 0.008868647970591571,
+        "intergrid_rmse": null
+      },
+      {
+        "h": 0.08,
+        "leading_edge_spacing": 0.013333333333333332,
+        "positivity_updates": 0,
+        "rejected_rk2_trials": 0,
+        "minimum_cfl": 0.42,
+        "cells": 23425,
+        "matched": 271,
+        "pressure_rmse": 0.20456500416238876,
+        "relative_minimum_rms": 0.12008965618112213,
+        "adjusted": 0.12208965618112214,
+        "within_pressure_limit": false,
+        "density_residual_ratio": 0.011190037353198316,
+        "intergrid_rmse": 0.18675268316009794
+      },
+      {
+        "h": 0.06,
+        "leading_edge_spacing": 0.009999999999999998,
+        "positivity_updates": 0,
+        "rejected_rk2_trials": 0,
+        "minimum_cfl": 0.42,
+        "cells": 35808,
+        "matched": 271,
+        "pressure_rmse": 0.17843941709725988,
+        "relative_minimum_rms": 0.12050121875526273,
+        "adjusted": 0.12250121875526274,
+        "within_pressure_limit": false,
+        "density_residual_ratio": 0.021200909468702248,
+        "intergrid_rmse": 0.1934766553432398
+      }
+    ],
+    "steps": 2400,
+    "cfl": 0.42,
+    "validated": false,
+    "refinement_contraction": [
+      1.036004688496912
+    ],
+    "finest_pair_within_pressure_limit": false,
+    "scope": "Wing spacing sensitivity at fixed iteration count. No grid independence claim."
+  },
+  "stream_check": {
+    "files": 23684,
+    "links": 10,
+    "bytes": 1167758841,
+    "checked": [
+      "energy/products/energyir_ij/persistent_theory_daemon.py",
+      "hermes_logging.py",
+      "physir/cfd3d_amr/solver3d.py",
+      "robin/main.py",
+      "tools/tool_search.py"
+    ]
+  },
+  "deep_campaign": "paused_low_host_disk",
+  "gatekeeper_prior": "rejected_unnotarized"
+}
