@@ -79,10 +79,38 @@ jobs:
       # download). mac + linux use the bash bundler; Windows ships a placeholder
       # for now (it falls back to the network bootstrap) so extraResources never
       # references a missing file.
+      # Optional runtime. Use only revisions cleared for distribution.
+      - name: Fetch pinned EnergyIR sources
+        if: matrix.platform != 'win' && vars.EMMY_STAGE_ENERGYIR == '1'
+        env:
+          GH_TOKEN: ${{ secrets.EMMY_ENGINE_READ_TOKEN }}
+          ENERGYIR_SHA: ${{ vars.ENERGYIR_SHA }}
+          ENERGYIR_WAVE_SHA: ${{ vars.ENERGYIR_WAVE_SHA }}
+          MATHIR_SHA: ${{ vars.MATHIR_SHA }}
+          PHYSIR_SHA: ${{ vars.PHYSIR_SHA }}
+          CAUSA_ENGINE_SHA: ${{ vars.CAUSA_ENGINE_SHA }}
+        run: python scripts/checkout_energyir_sources.py "$RUNNER_TEMP/emmy-engine-sources"
+
       - name: Build backend bundle (mac/linux)
         if: matrix.platform != 'win'
         shell: bash
+        env:
+          EMMY_STAGE_ENERGYIR: ${{ vars.EMMY_STAGE_ENERGYIR }}
+          EMMY_ENGINE_SOURCES: ${{ runner.temp }}/emmy-engine-sources
         run: bash scripts/build-backend-bundle.sh
+
+      - name: Test extracted scientific backend with a clean home
+        if: matrix.platform != 'win' && vars.EMMY_STAGE_ENERGYIR == '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage="$(mktemp -d)"
+          tar -xzf apps/desktop/backend.tar.gz -C "$stage"
+          mkdir "$stage/home"
+          export HOME="$stage/home" EMMY_HOME="$stage/home" HERMES_HOME="$stage/home"
+          export ENERGYIR_DECIDE_DISABLE_HTTP_TAP=1
+          unset PYTHONPATH ENERGYIR_WAVE_LIB_CACHE
+          "$stage/hermes-agent/venv/bin/python" -I -B scripts/check_energyir_backend.py "$stage/hermes-agent"
 
       - name: Backend bundle placeholder (windows)
         if: matrix.platform == 'win'
@@ -124,13 +152,29 @@ jobs:
           WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
         run: |
+          publish=never
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+            publish=always
+          fi
           npm run build
           if [ "${{ matrix.platform }}" = "win" ]; then
             CSC_LINK="${WIN_CSC_LINK}" CSC_KEY_PASSWORD="${WIN_CSC_KEY_PASSWORD}" \
-              npx electron-builder --win --publish always
+              npx electron-builder --win --publish "$publish"
           else
-            npx electron-builder --${{ matrix.platform }} --publish always
+            npx electron-builder --${{ matrix.platform }} --publish "$publish"
           fi
+
+      - name: Verify the scientific Mac app before promoting its draft
+        if: matrix.platform == 'mac' && vars.EMMY_STAGE_ENERGYIR == '1' && startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$(find apps/desktop/release -maxdepth 2 -name 'Emmy.app' -type d -print -quit)"
+          test -n "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          xcrun stapler validate "$app"
+          spctl --assess --type execute --verbose "$app"
 
       # Upload the prebuilt backend bundle to THIS release as a platform-named
       # asset. The desktop app downloads it on first launch (zero developer
@@ -143,11 +187,13 @@ jobs:
         run: |
           if [ "${{ matrix.platform }}" = "mac" ]; then NAME="emmy-backend-darwin-arm64.tar.gz"; else NAME="emmy-backend-linux-x64.tar.gz"; fi
           cp apps/desktop/backend.tar.gz "$NAME"
+          shasum -a 256 "$NAME" > "$NAME.sha256"
           # Retry in case the release was just created by electron-builder publish.
           for i in 1 2 3 4 5; do
-            if gh release upload "${{ github.ref_name }}" "$NAME" --clobber --repo dmjdxb/Emmy; then
+            if gh release upload "${{ github.ref_name }}" "$NAME" "$NAME.sha256" --clobber --repo dmjdxb/Emmy; then
               echo "uploaded $NAME"; break
             fi
+            if [ "$i" = 5 ]; then exit 1; fi
             echo "release not ready, retrying ($i)..."; sleep 10
           done
 
@@ -187,6 +233,7 @@ jobs:
               if gh release upload "${{ github.ref_name }}" "$stable" --clobber --repo dmjdxb/Emmy; then
                 echo "uploaded alias $stable (<- $src)"; break
               fi
+              if [ "$i" = 5 ]; then exit 1; fi
               echo "release not ready, retrying ($i)..."; sleep 10
             done
           done

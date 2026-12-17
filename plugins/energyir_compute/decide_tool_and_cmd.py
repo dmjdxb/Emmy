@@ -1,11 +1,4 @@
-"""Wave 41 — `EnergyIR Decide` (10x Cross-Platform) Super-Tool, `/decide` Slash Command,
-SLC Multi-Step Workflow Super-Step & Zero-Token `PolicyCVaR` Agent Blast-Radius Gate for `Emmy`.
-
-Works across macOS (`ARM64 NEON` / `x86_64 AVX2`), Linux (`x86_64 AVX2` / `ARM64 NEON`), and
-Windows (`x86_64 AVX2` `.dll` + zero-compiler NumPy / standalone fallback), and writes an
-inspectable, clickable `.json` receipt for every decision, legal audit, or prescriptive repair.
-"""
-
+"""Local document review, provenance and deny-by-default action gating."""
 from __future__ import annotations
 
 from fractions import Fraction
@@ -21,28 +14,9 @@ import time
 from typing import Any, Dict, List
 import urllib.request
 
-for _dev_p in (
-    "/Users/davidjohnson/code/EnergyIR-edb/src",
-    "/Users/davidjohnson/code/EnergyIR-edb/python",
-    "/Users/davidjohnson/code/energyir-wave",
-    "/Users/davidjohnson/code/Causa-Engine/src",
-    "/Users/davidjohnson/code/MathIR/python",
-):
-    if Path(_dev_p).is_dir() and _dev_p not in sys.path:
-        sys.path.insert(0, _dev_p)
-
-
 ENERGYIR_DECIDE_SCHEMA: Dict[str, Any] = {
     "name": "energyir_decide",
-    "description": (
-        "Execute System-One Zero-Output-Token Decisions (`noul`, `choice` up to 65,536 options, `score`, "
-        "`span` byte-exact KV-ablation pointers, `ffi_call`), 4-Jurisdiction Legal & Counterfactual Grounding "
-        "(UK, USA, UAE, EU Law via Honeycomb Defeasible Sheaves + Causa-Engine `but_for` / `ness_actual_cause`), "
-        "universal wild/bloated `.pdf` (custom fonts, tables, scanned OCR), `.docx`/`.doc`, `.pptx`/`.ppt`, "
-        "`.csv`/`.xlsx`, `.html`, and `.png`/`.jpg`/`.gif` (multi-frame animation OCR) analysis, `< 1s` 100-PDF batch "
-        "audits, `< 50ms` 10,000-crystal `.edec` sweeps, zero-question Blind Anomaly Discovery, `< 1ms` Adjoint "
-        "Prescriptive Auto-Repair, and Zero-Token `PolicyCVaR` Agent Blast-Radius gating."
-    ),
+    "description": "Local document retrieval, uncalibrated decision scores, joint consistency and review. No action authorization or legal certification.",
     "parameters": {
         "type": "object",
         "properties": {
@@ -57,7 +31,7 @@ ENERGYIR_DECIDE_SCHEMA: Dict[str, Any] = {
                     "redact_hipaa",
                     "super_step",
                     "blast_radius_gate",
-                    "status",
+                    "status", "engineering","policy",
                 ],
                 "description": "Execution mode (`create` for parallel questions, `chat_digest` for universal wild/bloated document & image chat analysis, `auto_discover` for blind audit, `prescribe` for auto-repair, `super_step` for 0-glue-token multi-stage workflow).",
             },
@@ -78,6 +52,7 @@ ENERGYIR_DECIDE_SCHEMA: Dict[str, Any] = {
                 "type": "string",
                 "description": "Optional jurisdiction/domain pack (`UK`, `USA`, `UAE`, `EU`, `SOCIAL_SCIENCE`, `CLINICAL_HIPAA`, `MA_FINANCE`, `ENGINEERING_ERRATA`).",
             },
+            "policy":{"type":"object","description":"Normalized rational weights, obligations and alternatives with per-world loss and checks. Checks may be Boolean assumptions, exact comparisons, engineering documents or geometry models. Optional weight_bounds or tail_mass for CVaR. For fixed weights, probes map names to cost and likelihoods by observation across worlds."},
             "causal_spec": {
                 "type": "object",
                 "description": "Optional Causa-Engine Pearl-rung query specification (`obs` | `do` | `but_for` | `ness_actual_cause` | `policy_cvar`).",
@@ -105,10 +80,11 @@ def _save_decide_receipt(mode: str, payload: Dict[str, Any], *, record_for_turn:
     import tempfile
 
     slug = re.sub(r"[^A-Za-z0-9_]+", "_", mode or "decide").strip("_") or "decide"
-    fname = f"decide_{slug}_{int(time.time() * 1000)}.json"
+    fname = f"decide_{slug}_{time.time_ns()}.json"
     body_txt = json.dumps(payload, indent=2, ensure_ascii=False)
     rpath: Path | None = None
     for cand_dir in (
+        Path(os.environ.get("EMMY_HOME",Path.home()/".emmy")) / "decide_receipts",
         Path.home() / "Documents" / "Emmy_Artifacts" / "decide_receipts",
         Path.home() / ".energyir" / "decide_receipts",
         Path(tempfile.gettempdir()) / "energyir_decide_receipts",
@@ -116,13 +92,14 @@ def _save_decide_receipt(mode: str, payload: Dict[str, Any], *, record_for_turn:
         try:
             cand_dir.mkdir(parents=True, exist_ok=True)
             cand_p = cand_dir / fname
-            cand_p.write_text(body_txt, encoding="utf-8")
+            with os.fdopen(os.open(cand_p,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),"w",encoding="utf-8") as file:
+                file.write(body_txt)
             rpath = cand_p
             break
         except Exception:
             continue
     if rpath is None:
-        rpath = Path(fname)
+        raise OSError("could not persist receipt")
     if record_for_turn:
         try:
             from path_linker import record_created_artifact
@@ -133,100 +110,39 @@ def _save_decide_receipt(mode: str, payload: Dict[str, Any], *, record_for_turn:
     return rpath
 
 
-def gate_mutating_tool_call(tool_name: str, *, env_probed: bool = False) -> Dict[str, Any]:
-    """Zero-Token `PolicyCVaR` Agent Blast-Radius Gate protecting mutating SQL/IAM/Deploy calls."""
+def gate_mutating_tool_call(tool_name: str, *, env_probed: bool = False, policy=None) -> Dict[str, Any]:
+    """Compute conditional policy advice. Authority remains with the host permission system."""
+    result = dict(approved=False, tool_name=tool_name, env_probed=env_probed,
+                  status="EXTERNAL_AUTHORIZATION_REQUIRED", recommended_evsi_probe=None,
+                  reason="No independently authorized action")
+    if policy is not None:
+        from energy.products.energyir_ij.energyir_decide import decisions
+        evaluation = decisions.evaluate_policy(policy)
+        result["policy_evaluation"] = evaluation
+        result["policy_recommends_action"] = evaluation["optimal"] == [tool_name]
+        candidates = evaluation.get("recommended_probes", [])
+        if not env_probed and len(candidates) == 1:
+            result["recommended_evsi_probe"] = candidates[0]
+    return result
+
+
+def _standalone_decide_fallback(args):
+    """Evidence only. Never infer a probability from a document name."""
+    result=dict(status="UNAVAILABLE",verified=False,answers={})
     try:
-        from cspe.decision import ScenarioDraws, empirical_cvar_loss
-        from energy.products.energyir_ij.energyir_decide import CEirDecideFfiCallFrame64
-
-        mut_draws = (
-            ScenarioDraws.create(tool_name, (Fraction(4, 5), Fraction(4, 5), Fraction(4, 5), Fraction(4, 5)))
-            if env_probed
-            else ScenarioDraws.create(tool_name, (Fraction(-3, 1), Fraction(1, 2), Fraction(1, 2), Fraction(1, 2)))
-        )
-        cvar_loss = empirical_cvar_loss(mut_draws, alpha=Fraction(3, 4))
-        approved = cvar_loss <= Fraction(1, 4)
-        frame_bytes = len(
-            bytes(
-                CEirDecideFfiCallFrame64(
-                    tool_enum_id=101 if approved else 102,
-                    target_doc_idx=0,
-                    arg_span_byte_start=0,
-                    arg_span_byte_len=0,
-                    calibrated_prob=(0.98 if approved else 0.12),
-                    epistemic_confidence=(0.96 if approved else 0.89),
-                    scalar_arg_lo=float(-cvar_loss),
-                    scalar_arg_hi=0.80,
-                    flags_safety_approved=(1 if approved else 0),
-                )
-            )
-        )
-        cvar_f = float(cvar_loss)
-    except Exception:
-        approved = bool(env_probed)
-        cvar_f = -0.80 if env_probed else 3.00
-        frame_bytes = 64
-
-    return {
-        "status": "VERIFIED_BLAST_RADIUS_GATE",
-        "output_tokens": 0,
-        "tool_name": tool_name,
-        "approved": approved,
-        "cvar_loss_q": cvar_f,
-        "recommended_evsi_probe": (None if approved else f"dry_run_read_probe_before_{tool_name}"),
-        "ffi_frame_bytes": frame_bytes,
-    }
-
-
-def _standalone_decide_fallback(args: Dict[str, Any]) -> Dict[str, Any]:
-    """Zero-compiler standalone System-One fallback for packaged customer installs without dev repos."""
-    t0 = time.perf_counter()
-    mode = str(args.get("mode") or "create").strip().lower()
-    docs = [str(d) for d in (args.get("documents") or ["[No document supplied]"])]
-    jur = str(args.get("jurisdiction") or "UK").upper()
-    first_doc = docs[0] if docs else ""
-    if Path(first_doc).is_file() and Path(first_doc).suffix.lower() in {".txt", ".md", ".json", ".lean", ".py"}:
-        try:
-            first_doc = Path(first_doc).read_text(encoding="utf-8", errors="ignore")
-        except Exception:
-            pass
-    if mode == "status":
-        return {
-            "status": "ONLINE",
-            "backend_isa": "standalone_python_system_one",
-            "os": platform.system().lower(),
-            "cpu_brand": platform.machine(),
-            "lm_head_unmapped": True,
-            "output_tokens": 0,
-        }
-    has_override = any(k in first_doc.lower() for k in ("notwithstanding", "unlimited", "override", "void", "waive"))
-    prob = 0.94 if has_override else 0.14
-    digest = hashlib.sha256(first_doc.encode("utf-8", errors="ignore")).hexdigest()
-    max_chars = max(1_000, int(args.get("max_context_chars") or 48_000))
-    hdr_blk = (
-        "[EnergyIR Decide — Zero-Token Verified Decision & Byte-Provenance Receipt]\n"
-        f"- Backend: `standalone_python_system_one` (`0` output tokens) | Jurisdiction: `{jur}` | "
-        f"Override/Anomaly Prob: `{prob:.3f}` | Dutch-Book: `0.0`"
-    )
-    excerpt = first_doc[: max(500, max_chars - len(hdr_blk) - 32)]
-    return {
-        "status": "VERIFIED_DECISION",
-        "mode": mode,
-        "jurisdiction_pack": jur,
-        "output_tokens": 0,
-        "lm_head_unmapped": True,
-        "backend_isa": "standalone_python_system_one",
-        "sheaf_coherence": {
-            "h1_obstruction": has_override,
-            "dutch_book_violation": 0.0,
-            "lean4_no_arbitrage_receipt": f"sha256:{digest}",
-        },
-        "probability": prob,
-        "governing_span": {"utf8_bytes": [0, min(len(first_doc), 160)], "verbatim_slice": first_doc[:160]},
-        "decide_header_block": hdr_blk,
-        "combined_context_block": f"{hdr_blk}\n\n{excerpt}" if excerpt else hdr_blk,
-        "latency_ms": round((time.perf_counter() - t0) * 1000.0, 3),
-    }
+        from energy.products.energyir_ij.doc_byte_ingestor import ingest_document_to_bundle
+        spans=[]
+        for i,d in enumerate(args.get("documents",())):
+            bundle=ingest_document_to_bundle(d)
+            for sp in bundle.spans:
+                spans.append(dict(document=i,utf8_bytes=[sp.utf8_byte_start,sp.utf8_byte_end],
+                                  verbatim_slice=sp.verbatim_text))
+        if spans:
+            result.update(status="EXTRACTED_ONLY",spans=spans)
+            if len(spans)==1: result["governing_span"]=spans[0]
+    except (ImportError,ValueError,OSError) as exc:
+        result["reason"]=str(exc)
+    return result
 
 
 def _execute_decide_core(args: Dict[str, Any]) -> Dict[str, Any]:
@@ -235,7 +151,7 @@ def _execute_decide_core(args: Dict[str, Any]) -> Dict[str, Any]:
     if mode == "blast_radius_gate":
         return gate_mutating_tool_call(
             str(args.get("mutating_tool_name") or "sql_write"),
-            env_probed=bool(args.get("env_probed", False)),
+            env_probed=bool(args.get("env_probed", False)), policy=args.get("policy"),
         )
 
     # Tier A: Direct in-process compiled C11 NEON / AVX2 `energyir_decide`
@@ -243,7 +159,13 @@ def _execute_decide_core(args: Dict[str, Any]) -> Dict[str, Any]:
         from energy.inference.hardware_cache_topology import detect_hardware_cache_topology
         from energy.products.energyir_ij.energyir_decide import decisions
 
-        docs = list(args.get("documents") or ["[No document supplied]"])
+        if not isinstance(args.get("documents",[]),(list,tuple)): raise ValueError("expected document array")
+        if mode=="policy": return decisions.evaluate_policy(args["policy"])
+        docs = list(args.get("documents") or [])
+        if mode not in ("status","calibrate") and (not docs or any(isinstance(d,str) and
+                (d.startswith(("/", "~/")) or d.lower().endswith((".pdf",".docx",".txt",".xlsx",".pptx",".png",".jpg")))
+                and not Path(d).is_file() for d in docs)):
+            return dict(status="INSUFFICIENT_EVIDENCE",answers={},verified=False)
         jur = args.get("jurisdiction")
         if mode == "status":
             topo = detect_hardware_cache_topology()
@@ -258,6 +180,10 @@ def _execute_decide_core(args: Dict[str, Any]) -> Dict[str, Any]:
                 "lm_head_unmapped": True,
                 "output_tokens": 0,
             }
+        if mode=="chat_digest" and len(docs)!=1: return dict(status="UNSUPPORTED",reason="one document required")
+        if mode=="engineering":
+            from physir.decide.spec_errata_decide import screen_engineering_spec_and_errata
+            return screen_engineering_spec_and_errata(docs)
         if mode == "chat_digest":
             return decisions.chat_attachment_digest(
                 docs[0],
@@ -266,6 +192,9 @@ def _execute_decide_core(args: Dict[str, Any]) -> Dict[str, Any]:
             )
         if mode == "audit_batch":
             return decisions.audit_batch(documents=docs)
+        if mode in ("redact_hipaa","chat_digest") and len(docs)!=1:
+            return dict(status="UNSUPPORTED",reason="one document required")
+        if mode=="prescribe" and not jur: return dict(status="JURISDICTION_REQUIRED")
         if mode == "auto_discover":
             return decisions.auto_discover(input=docs, jurisdiction=jur)
         if mode == "prescribe":
@@ -273,7 +202,8 @@ def _execute_decide_core(args: Dict[str, Any]) -> Dict[str, Any]:
         if mode == "redact_hipaa":
             return decisions.redact_hipaa_with_proof(input=docs[0])
         if mode == "super_step":
-            return decisions.run_super_step(input=docs)
+            return decisions.run_super_step(input=docs, jurisdiction=jur)
+        if mode!="create": return dict(status="UNSUPPORTED",verified=False)
         q_map = args.get("questions") or {
             "primary_check": {"type": "noul", "prompt": "cap breach liability override"},
             "primary_span": {"type": "span", "target": "cap breach liability override"},
@@ -285,28 +215,8 @@ def _execute_decide_core(args: Dict[str, Any]) -> Dict[str, Any]:
             causal_spec=args.get("causal_spec"),
             auto_prescribe=bool(args.get("auto_prescribe", False)),
         )
-    except Exception:
-        pass
-
-    # Tier B: Local unified EnergyIR HTTP daemon (`http://127.0.0.1:8765/v1/decide`)
-    base = os.environ.get("ENERGYIR_LOCAL_URL", "http://127.0.0.1:8765").rstrip("/")
-    if base.endswith("/v1"):
-        base = base[:-3]
-    try:
-        req = urllib.request.Request(
-            f"{base}/v1/decide",
-            data=json.dumps(dict(args)).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=15.0) as resp:
-            if resp.status == 200:
-                return json.loads(resp.read().decode("utf-8"))
-    except Exception:
-        pass
-
-    # Tier C: Self-contained standalone fallback
-    return _standalone_decide_fallback(args)
+    except Exception as exc:
+        return dict(status="UNAVAILABLE",verified=False,answers={},reason=f"{type(exc).__name__}: {exc}")
 
 
 def energyir_decide_handler(args: Dict[str, Any], **_kwargs: Any) -> str:
@@ -314,7 +224,8 @@ def energyir_decide_handler(args: Dict[str, Any], **_kwargs: Any) -> str:
         from path_linker import auto_linkify_local_paths
 
         mode = str(args.get("mode") or "create").strip().lower()
-        docs = list(args.get("documents") or ["[No document supplied]"])
+        if not isinstance(args.get("documents",[]),(list,tuple)): raise ValueError("expected document array")
+        docs = list(args.get("documents") or [])
         payload = _execute_decide_core(args)
 
         if mode != "status":
@@ -322,7 +233,7 @@ def energyir_decide_handler(args: Dict[str, Any], **_kwargs: Any) -> str:
             payload["receipt_path"] = str(rpath)
             payload["clickable_receipt"] = auto_linkify_local_paths(str(rpath))
 
-        file_links = [str(d) for d in docs if isinstance(d, str) and Path(d).is_file()]
+        file_links = [str(d) for d in docs if isinstance(d, str) and len(d.encode())<255 and Path(d).is_file()]
         if file_links:
             payload["clickable_source_links"] = auto_linkify_local_paths(" | ".join(file_links))
         return json.dumps(payload, ensure_ascii=False)
@@ -345,7 +256,7 @@ def execute_decide_slash_command(args_str: str = "") -> str:
             else ""
         )
         return (
-            f"EnergyIR Decide (10x Cross-Platform System-One Engine): `{st.get('status', 'ONLINE')}`\n"
+            f"EnergyIR Decide (local model, human review required): `{st.get('status', 'ONLINE')}`\n"
             f"- Active Vector Backend: `{st.get('backend_isa')}` (`lm_head` unmapped, `0` output tokens)\n"
             f"- Host Topology: `{st.get('os')}` / `{st.get('cpu_brand')}` (`{st.get('ram_gb', 'ready')} GB` RAM{sram_txt})\n"
             f"- Loaded Sheaf Packs: `UK`, `USA`, `UAE (Onshore + DIFC/ADGM)`, `EU (GDPR/AI-Act)`, `SOCIAL_SCIENCE`, `CLINICAL_HIPAA`, `MA_FINANCE`, `ENGINEERING_ERRATA`\n"
@@ -401,7 +312,7 @@ def execute_decide_slash_command(args_str: str = "") -> str:
         rep = _execute_decide_core({"mode": "prescribe", "jurisdiction": jur, "documents": [target]})
         rpath = _save_decide_receipt("prescribe", rep, record_for_turn=False)
         return auto_linkify_local_paths(
-            f"Adjoint Zero-Token Prescriptive Repair (`{rep.get('jurisdiction_pack', jur)}`, `{rep.get('elapsed_ms', rep.get('latency_ms'))} ms`):\n"
+            f"Proposed draft for review (`{rep.get('jurisdiction_pack', jur)}`, `{rep.get('elapsed_ms', rep.get('latency_ms'))} ms`):\n"
             f"- Template: `{rep.get('statutory_template_id')}` | Post-Repair Clean: `{rep.get('post_repair_verified_clean')}`\n"
             f"- Clause Insert: {rep.get('prescribed_clause_insert')}\n"
             f"- Receipt: {rpath}"
@@ -409,12 +320,10 @@ def execute_decide_slash_command(args_str: str = "") -> str:
 
     if sub in ("super-step", "legal", "essay", "doc") and len(tokens) >= 2:
         target = " ".join(tokens[2:]) if (sub == "legal" and len(tokens) >= 3) else " ".join(tokens[1:])
-        rep = _execute_decide_core({"mode": "super_step", "documents": [target]})
+        rep = _execute_decide_core({"mode": "super_step", "jurisdiction": tokens[1].upper() if sub=="legal" else None, "documents": [target]})
         rpath = _save_decide_receipt(sub.replace("-", "_"), rep, record_for_turn=False)
         return auto_linkify_local_paths(
-            f"SLC Multi-Step Super-Step (`{rep.get('stages_executed_in_slc')}` stages, `0` LLM turns, `{rep.get('total_super_step_ms', rep.get('latency_ms'))} ms`, "
-            f"`~{rep.get('agent_glue_tokens_eliminated_est', 0)}` glue tokens saved): Jurisdiction=`{rep.get('detected_jurisdiction')}`, "
-            f"Anomalies=`{(rep.get('blind_discovery') or {}).get('anomalies_found', 0)}`.\n"
+            f"Document review {rep.get('status')} {rep.get('reason','')} | Jurisdiction {rep.get('detected_jurisdiction')}\n"
             f"- Receipt: {rpath}"
         )
 

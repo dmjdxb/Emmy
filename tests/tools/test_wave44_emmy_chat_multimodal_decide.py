@@ -107,7 +107,8 @@ def test_emmy_chat_drops_bloated_pdf_ppt_csv_html_png_gif_with_automatic_decide(
     )
     assert res_pdf.expanded and not res_pdf.blocked
     assert res_pdf.warnings == [], f"Unexpected warnings on bloated 250p PDF: {res_pdf.warnings}"
-    assert "EnergyIR Decide — Zero-Token Verified Decision & Byte-Provenance Receipt" in res_pdf.message
+    assert "EnergyIR Decide — Document retrieval and model estimates for review" in res_pdf.message
+    assert "Verified Decision" not in res_pdf.message
     assert "14850 Amperes" in res_pdf.message
     assert "page=231" in res_pdf.message
 

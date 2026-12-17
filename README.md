@@ -1,3 +1,6 @@
+> **Engineering update · 17 December 2026**
+> [Geometry and Decide qualification](INTEGRITY.md) supersedes earlier benchmark scores, energy ratios, proof and action-approval claims. This local build is for evaluation.
+
 # Emmy
 
 **The scientific-computing agent that proves its work.**

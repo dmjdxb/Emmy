@@ -14,14 +14,6 @@ import sys
 import time
 from typing import Any, Dict, List, Optional
 
-for _dev_p in (
-    "/Users/davidjohnson/code/EnergyIR-edb/src",
-    "/Users/davidjohnson/code/EnergyIR-edb/python",
-    "/Users/davidjohnson/code/MathIR/python",
-    "/Users/davidjohnson/code/PhysIR/src",
-):
-    if Path(_dev_p).is_dir() and _dev_p not in sys.path:
-        sys.path.insert(0, _dev_p)
 
 
 def _read_emmy_env_value(var_name: str) -> str:
@@ -92,6 +84,18 @@ def _default_cross_scale_nodes_for_goal(campaign_id: str, goal: str) -> List[Any
     )
 
     g_low = (goal or "").lower()
+    if g_low.startswith("science "):
+        import json
+        raw=goal.split(maxsplit=1)[1]
+        if raw.startswith("{"):
+            request=json.loads(raw)
+        else:
+            family,k,beta=raw.split()
+            request=dict(family=family,k=k,beta=beta)
+        if request.get("family") not in ("ring","polynomial"):
+            raise ValueError("Specify science ring k beta or a JSON science model")
+        return [CrossScaleBlueprintNode(node_id="model", title="Discover and replay specified conservation law",
+            kind=CrossScaleNodeKind.RAW_DATA_LAW_DISCOVERY, payload={"scientific_inquiry": request})]
     is_quantum = any(k in g_low for k in ("quantum", "hubbard", "superconduct", "spin", "2-rdm", "fermion"))
     is_battery_or_mat = any(k in g_low for k in ("battery", "dft", "crystal", "silicon", "turbine", "alloy"))
     is_aero = any(k in g_low for k in ("wing", "onera", "cfd", "airfoil", "amr", "aerodynamic", "shock"))
@@ -338,13 +342,15 @@ def control_persistent_swarm_ui(payload: Dict[str, Any]) -> Dict[str, Any]:
             slug = re.sub(r"[^a-z0-9]+", "_", goal.lower()).strip("_")[:28] or "campaign"
             cid = f"{slug}_{int(time.time()) % 100000}"
         title = str(payload.get("title") or goal[:72])
+        if daemon.get_status(cid).get("exists",True):
+            raise ValueError("Campaign exists. Use resume or choose a new campaign ID.")
         nodes = _default_cross_scale_nodes_for_goal(cid, goal)
         daemon.create_campaign(campaign_id=cid, title=title, north_star_goal=goal, nodes=nodes)
         if payload.get("background", False):
             py_exe = sys.executable
             code = (
                 "import sys; "
-                "sys.path[:0]=['/Users/davidjohnson/code/Emmy/plugins/energyir_compute','/Users/davidjohnson/code/EnergyIR-edb/python','/Users/davidjohnson/code/MathIR/python','/Users/davidjohnson/code/PhysIR/src']; "
+                f"sys.path[:0]={[str(Path(__file__).resolve().parent),str(Path(__file__).resolve().parents[2])]!r}; "
                 "import persistent_swarm_cmd as m; "
                 f"m._build_daemon().run_campaign({cid!r})"
             )
@@ -465,7 +471,7 @@ def execute_persistent_swarm_command(args_str: str = "") -> str:
         ac = st["active_campaign"]
         return (
             f"Persistent Swarm Campaign `{ac['campaign_id']}` -> `{ac['state']}` (`{ac['campaign_verdict']}`)\n"
-            f"Blueprint & Proofs committed to local Git vault: `{ac['campaign_dir']}/BLUEPRINT.md` "
+            f"Blueprint and campaign evidence in local Git vault: `{ac['campaign_dir']}/BLUEPRINT.md` "
             f"(Disk: `{ac.get('disk_mib', 0.0):.2f} MiB`, WORM chain verified: `{ac.get('worm_chain_verified')}`)."
         )
 
@@ -473,7 +479,7 @@ def execute_persistent_swarm_command(args_str: str = "") -> str:
         cid = rest[0] if rest else ""
         st = control_persistent_swarm_ui({"action": sub, "campaign_id": cid})
         ac = st["active_campaign"]
-        return f"Persistent Swarm `{ac['campaign_id']}` -> `{ac['state']}` (0 context lost; SQLite WAL + MCTS + tombstones preserved)."
+        return f"Persistent Swarm `{ac['campaign_id']}` -> `{ac['state']}` (inspect the campaign manifest for checkpoint details)."
 
     if sub == "budget":
         if not rest:

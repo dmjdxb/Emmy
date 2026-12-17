@@ -570,6 +570,28 @@ def audit_verified_3d_render_and_captions(
         if dyn_range < 48:
             issues.append(f"3D PNG appears blank or low-contrast (dynamic range={dyn_range} < 48).")
 
+    import hashlib
+    import json
+
+    try:
+        scene = json.loads(Path(render_receipt["vgb_path"]).read_text())
+        digest = scene.pop("scene_sha256")
+        canonical = dict(nodes=scene["nodes"], edges=scene["edges"], receipt=scene["verification_receipt"])
+        def hash_json(value):
+            return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+        if (hash_json(scene) != digest or digest != render_receipt.get("scene_sha256")
+                or hash_json(canonical) != render_receipt.get("receipt_sha256")
+                or scene["receipt_sha256"] != render_receipt.get("receipt_sha256")):
+            issues.append("Scene hash mismatch")
+        visible = {int(k) for k in render_receipt["observed_foreground_cell_ids"]}
+        known = {n["cell_id"] for n in scene["nodes"]}
+        defects = {n["cell_id"] for n in scene["nodes"] if n["is_defect"]}
+        counts = {int(k) for k in render_receipt["defect_visible_pixel_counts"]}
+        if not visible <= known or counts != defects or not defects <= visible:
+            issues.append("Scene identifiers disagree with visible cells or defect counts")
+    except (KeyError, ValueError, TypeError, OSError):
+        issues.append("Missing or malformed source scene")
+
     if expected_receipt_sha256 is not None:
         got_sha = str(render_receipt.get("receipt_sha256") or "")
         if got_sha != expected_receipt_sha256:

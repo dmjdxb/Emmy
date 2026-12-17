@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import sys
 
-_PLUGIN_DIR = str(Path("/Users/davidjohnson/code/Emmy/plugins/energyir_compute"))
+_PLUGIN_DIR = str(Path(__file__).resolve().parents[1] / "plugins" / "energyir_compute")
 if _PLUGIN_DIR not in sys.path:
     sys.path.insert(0, _PLUGIN_DIR)
 
@@ -14,7 +14,7 @@ from document_qa_critic import critique_verified_3d_artifact
 
 
 def test_emmy_geometric_wave_v3_render_3d_and_proof_carrying_caption_gate(tmp_path: Path) -> None:
-    # 1. Grounded caption referencing visible II91Cell #100 passes 100%!
+    # 1. Grounded caption referencing visible II91Cell #37 comes from the supplied joint.
     raw_ok = geometric_wave_reason_handler(
         {
             "mode": "port_hamiltonian_vertical",
@@ -22,14 +22,16 @@ def test_emmy_geometric_wave_v3_render_3d_and_proof_carrying_caption_gate(tmp_pa
             "params": {
                 "vertical": "biomechanics_plucker_6d",
                 "out_dir": str(tmp_path / "bio_3d"),
+                "joints": [dict(name="joint", cell_id=37, wrench_6d=[7,0,0,0,0,0],
+                                twist_6d=[2,0,0,0,0,0], torque_limit=5)],
                 "caption_sentences": [
-                    "Exploded H^1 cutaway exposes compensatory Plucker torque defect at II91Cell #100."
+                    "Joint torque exceeds its limit at II91Cell #37."
                 ],
             },
         }
     )
     doc_ok = json.loads(raw_ok)
-    assert doc_ok["passed"] is True
+    assert doc_ok["passed"] is True, doc_ok
     assert doc_ok["visual_critic_audit"]["passed"] is True
     assert doc_ok["visual_critic_audit"]["outside_trust_boundary"] is True
     assert doc_ok["visual_critic_audit"]["label_overlaps"] == 0
@@ -43,3 +45,8 @@ def test_emmy_geometric_wave_v3_render_3d_and_proof_carrying_caption_gate(tmp_pa
     )
     assert bad_audit["passed"] is False
     assert len(bad_audit["blocked_caption_sentences"]) == 1
+    scene_path = Path(v3d_receipt["vgb_path"])
+    changed = json.loads(scene_path.read_text())
+    changed["nodes"][0]["cell_id"] = 9999
+    scene_path.write_text(json.dumps(changed))
+    assert not critique_verified_3d_artifact(v3d_receipt)["passed"]

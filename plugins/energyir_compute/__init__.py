@@ -18,9 +18,6 @@ _PLUGIN_DIR = Path(__file__).resolve().parent
 if str(_PLUGIN_DIR) not in sys.path:
     sys.path.insert(0, str(_PLUGIN_DIR))
 
-for _dev_p in ("/Users/davidjohnson/code/EnergyIR-edb/src", "/Users/davidjohnson/code/EnergyIR-edb/python"):
-    if Path(_dev_p).is_dir() and _dev_p not in sys.path:
-        sys.path.insert(0, _dev_p)
 
 from citation_verifier import VERIFY_CITATIONS_SCHEMA, handle_verify_citations  # noqa: E402
 from decide_tool_and_cmd import execute_decide_slash_command  # noqa: E402
@@ -157,6 +154,7 @@ def _install_toolset_and_autocomplete_hooks() -> None:
                 "create_reproducibility_pack",
                 "physir_verify",
                 "geometric_wave_reason",
+                "energyir_scientific_inquiry",
                 "energyir_decide",
                 "lean_interactive_prove",
                 "emmy_compute_mode",
@@ -289,13 +287,21 @@ def _wrap_tool_with_universal_artifacts(tool_name: str, fn: Any) -> Any:
     def _wrapped(*args: Any, **kwargs: Any) -> Any:
         ret = fn(*args, **kwargs)
         try:
+            if isinstance(ret,str) and ret.lstrip().startswith("{"):
+                report=_json.loads(ret)
+                if isinstance(report,dict) and isinstance(report.get("verified"),str):
+                    badge=report["verified"]
+                    report["verification_status"]=badge
+                    report["verified"]=bool(badge=="proved" and report.get("passed") is True
+                                            and not report.get("error"))
+                    ret=_json.dumps(report,ensure_ascii=False)
             paths = extract_existing_paths_from_obj(ret)
             if not paths and tool_name not in _NO_AUTO_RECEIPT_TOOLS and isinstance(ret, str) and ret.lstrip().startswith("{"):
                 parsed = _json.loads(ret)
                 if isinstance(parsed, dict) and not parsed.get("error") and parsed.get("status") != "ERROR":
-                    rdir = Path.home() / "Documents" / "Emmy_Artifacts" / "receipts"
+                    rdir = Path(os.environ.get("EMMY_HOME",Path.home()/".emmy")) / "receipts"
                     rdir.mkdir(parents=True, exist_ok=True)
-                    rpath = rdir / f"{tool_name}_{int(_time.time() * 1000)}.json"
+                    rpath = rdir / f"{tool_name}_{_time.time_ns()}.json"
                     rpath.write_text(_json.dumps(parsed, indent=2, ensure_ascii=False), encoding="utf-8")
                     parsed["receipt_path"] = str(rpath)
                     ret = _json.dumps(parsed, ensure_ascii=False)
@@ -376,6 +382,37 @@ def register(ctx: Any) -> None:
             description="Download verified local EnergyIR IJ model tier (auto | lite | pro)",
             args_hint="[auto|lite|pro]",
         )
+
+        def _science_cmd(args_str="", **_kwargs):
+            import json
+            from frontier_tools_defs import science_handler
+            raw=args_str.strip()
+            try:
+                if raw.startswith("{"):
+                    request=json.loads(raw)
+                elif raw.startswith("ring "):
+                    _,k,beta=raw.split()
+                    request=dict(family="ring",k=k,beta=beta)
+                else:
+                    return "Use /science ring 3/2 3/4 or /science followed by a JSON model."
+                result=json.loads(science_handler(request))
+                if result["status"]=="UNAVAILABLE":
+                    return "Scientific inquiry unavailable. "+result["reason"]
+                if result["status"].startswith("PAUSED"):
+                    return f"{result['status']} · {result['reason']}\\n{result['resume']}\\n{result['receipt_path']}"
+                if result.get("verified") is True:
+                    solution=result.get("solution") or result.get("solutions")
+                    summary=json.dumps(solution,ensure_ascii=False)
+                else:
+                    summary="No candidate passed all required checks."
+                path=Path(result["receipt_path"])
+                return f"{result['status']} · {result['claim']}\n{summary}\n[Open evidence]({path.as_uri()})"
+            except (KeyError,ValueError,TypeError) as exc:
+                return f"Invalid scientific model. {exc}"
+
+        ctx.register_command("science",_science_cmd,
+            description="Search for conservation laws and test them against a supplied mathematical model.",
+            args_hint="ring <k> <beta> or JSON model")
 
         def _northstar_cmd(args_str: str = "", **_kwargs: Any) -> str:
             clean = (args_str or "").strip()

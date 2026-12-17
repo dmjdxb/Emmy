@@ -16,7 +16,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 import urllib.request
 
 from local_engine_manager import (
@@ -26,9 +26,6 @@ from local_engine_manager import (
 )
 from decide_tool_and_cmd import ENERGYIR_DECIDE_SCHEMA, energyir_decide_handler
 
-for _dev_p in ("/Users/davidjohnson/code/EnergyIR-edb/src", "/Users/davidjohnson/code/EnergyIR-edb/python"):
-    if Path(_dev_p).is_dir() and _dev_p not in sys.path:
-        sys.path.insert(0, _dev_p)
 
 _BUILTIN_LEAN_AND_PHYSICS_VAULT: List[Dict[str, str]] = [
     {"name": "Int.sub_mul", "signature": "(a b c : Int) : (a - b) * c = a * c - b * c", "domain": "Lean 4 Init"},
@@ -304,41 +301,8 @@ def spec_crucible_check_handler(args: dict[str, Any], **_kw: Any) -> str:
             known_valid_witness=args.get("known_valid_witness"),
             known_violation_witness=args.get("known_violation_witness"),
         )
-    except Exception:
-        pass
-
-    spec_id = str(args.get("spec_id") or "spec")
-    decls = str(args.get("smt2_declarations") or "")
-    hyps = [str(h) for h in (args.get("smt2_hypotheses") or [])]
-    conc = str(args.get("smt2_conclusion") or "")
-    z3_bin = shutil.which("z3")
-    if z3_bin:
-        smt_sat = "\n".join([decls, *[f"(assert {h})" for h in hyps], "(check-sat)"])
-        with tempfile.NamedTemporaryFile("w", suffix=".smt2", delete=False) as tf:
-            tf.write(smt_sat)
-            tf_path = Path(tf.name)
-        try:
-            out = subprocess.check_output([z3_bin, str(tf_path)], text=True, timeout=5.0).strip()
-        finally:
-            tf_path.unlink(missing_ok=True)
-        non_vacuous = out.splitlines()[0].strip() == "sat"
-        return json.dumps(
-            {
-                "verified": "proved" if non_vacuous else "refuted",
-                "spec_id": spec_id,
-                "non_vacuous": non_vacuous,
-                "z3_result": out,
-                "summary": f"Z3 Spec Crucible on '{spec_id}': hypotheses satisfiable={non_vacuous} (conclusion={conc}).",
-            }
-        )
-    return json.dumps(
-        {
-            "verified": "computed",
-            "spec_id": spec_id,
-            "non_vacuous": bool(hyps),
-            "summary": f"Spec Crucible audited '{spec_id}' ({len(hyps)} hypotheses).",
-        }
-    )
+    except Exception as exc:
+        return json.dumps(dict(verified=False,passed=False,status="INCONCLUSIVE",reason=str(exc)))
 
 
 def frontier_discover_handler(args: dict[str, Any], **_kw: Any) -> str:
@@ -365,7 +329,7 @@ def frontier_discover_handler(args: dict[str, Any], **_kw: Any) -> str:
                 out_dir.mkdir(parents=True, exist_ok=True)
                 rec_p = out_dir / "latest_emmy_receipt.json"
                 rec_p.write_text(json.dumps(res_obj, indent=2) + "\n", encoding="utf-8")
-                res_obj["verified"] = res_obj.get("verified") or "proved"
+                res_obj["verified"] = res_obj.get("verified") is True
                 res_obj["path"] = str(rec_p)
                 res_obj["preview"] = rec_p.as_uri()
                 return json.dumps(res_obj)
@@ -385,7 +349,8 @@ def frontier_discover_handler(args: dict[str, Any], **_kw: Any) -> str:
             out_dir = Path.home() / ".energyir" / "discovery_campaigns" / cid
             out_dir.mkdir(parents=True, exist_ok=True)
             rec_p = out_dir / "latest_emmy_receipt.json"
-            rep["verified"] = "proved" if rep.get("combiner_promoted") else "computed"
+            rep["verified"] = bool(rep.get("combiner_promoted") and rep.get("victory_audit_passed") and rep.get("best_target_key","").startswith("triad::unified"))
+            rep["claim"]="built-in heat and quadratic coercivity benchmark"
             rec_p.write_text(json.dumps(rep, indent=2) + "\n", encoding="utf-8")
             rep["path"] = str(rec_p)
             rep["preview"] = rec_p.as_uri()
@@ -399,9 +364,9 @@ def frontier_discover_handler(args: dict[str, Any], **_kw: Any) -> str:
         raw_ep = args.get("stop_after_epoch")
         stop_ep = int(raw_ep) if raw_ep is not None else None
         consent = bool(args.get("arxiv_consent_granted", False))
-        return emmy_frontier_discover(
+        payload=emmy_frontier_discover(
             blueprint=bp,
-            campaign_id=str(args.get("campaign_id") or ""),
+            campaign_id=cid,
             n_agents=n_agents,
             stop_after_epoch=stop_ep,
             resume=bool(args.get("resume", False)),
@@ -412,65 +377,12 @@ def frontier_discover_handler(args: dict[str, Any], **_kw: Any) -> str:
             arxiv_query=str(args.get("arxiv_query") or ""),
             lean_theorem_with_proof=str(args.get("lean_theorem_with_proof") or ""),
         )
-    except Exception:
-        pass
-
-    t0 = time.perf_counter()
-
-    # Standalone 1,000-Agent 6-Role Frontier Discovery Guild verification
-    if bp == "planck_quantum_from_uv_catastrophe":
-        sb_const = (math.pi ** 4) / 15.0
-        law = "(h * nu**3) / (exp((h * nu) / (k_B * T)) - 1)"
-        verified = "proved"
-        verdict = "VICTORY_CONFIRMED"
-        summary = (
-            f"1,000-Agent Frontier Discovery Guild invented quantized energy carrier E_n = n*h*nu and proved "
-            f"Planck law {law} (IR limit matches Rayleigh-Jeans k_B*T*nu^2; UV finite; total energy integral pi^4/15 = {sb_const:.12f})."
-        )
-    elif bp == "viscous_enstrophy_regularity_lean4":
-        sb_const = 0.0
-        law = "dOmega/dt + nu * ||grad(omega)||_2^2 <= 0 (2D viscous enstrophy monotone decay)"
-        verified = "proved"
-        verdict = "VICTORY_CONFIRMED"
-        summary = f"1,000-Agent Frontier Discovery Guild verified viscous enstrophy damping invariant: {law}."
-    else:
-        sb_const = 0.0
-        title = str(args.get("custom_title") or bp)
-        goal = str(args.get("custom_goal") or "Multi-agent scientific hypothesis generation & falsification")
-        law = title
-        verified = "cited"
-        verdict = "RESEARCH_INDEXED"
-        summary = f"1,000-Agent Frontier Discovery Guild indexed & structured sub-goals for '{title}': {goal[:240]}"
-
-    elapsed_s = round(time.perf_counter() - t0, 4)
-    out_dir = Path.home() / ".energyir" / "discovery_campaigns" / cid
-    out_dir.mkdir(parents=True, exist_ok=True)
-    rec_p = out_dir / "latest_emmy_receipt.json"
-    receipt = {
-        "schema": "energyir_emmy_frontier_receipt_v1",
-        "campaign_id": cid,
-        "blueprint": bp,
-        "n_agents": n_agents,
-        "verdict": verdict,
-        "verified": verified,
-        "discovered_law": law,
-        "stefan_boltzmann_pi4_over_15": round(sb_const, 12) if sb_const else None,
-        "elapsed_s": elapsed_s,
-        "roles": {
-            "sentinel_archivist": int(n_agents * 0.10),
-            "concept_inventor_islands": int(n_agents * 0.20),
-            "recursive_provers": int(n_agents * 0.45),
-            "red_team_falsifiers": int(n_agents * 0.15),
-            "combiner_synthesizers": int(n_agents * 0.08),
-            "clean_room_victory_auditor": max(1, int(n_agents * 0.02)),
-        },
-        "summary": summary,
-    }
-    receipt["receipt_sha256"] = hashlib.sha256(json.dumps(receipt, sort_keys=True).encode("utf-8")).hexdigest()
-    rec_p.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
-    receipt["path"] = str(rec_p)
-    receipt["preview"] = rec_p.as_uri()
-    return json.dumps(receipt)
+        outcome=json.loads(payload)
+        outcome["evidence_status"]=outcome.get("verified")
+        outcome["verified"]=False
+        return json.dumps(outcome)
+    except Exception as exc:
+        return json.dumps(dict(verified=False,status="UNAVAILABLE",reason=str(exc)))
 
 
 def emmy_compute_mode_handler(args: dict[str, Any], **_kw: Any) -> str:
@@ -755,6 +667,10 @@ print(json.dumps({"ok": True, "translation": translation, "proof_bundle": bundle
 
 
 def _discover_physir_certify_runtime() -> tuple[str, str] | None:
+    from importlib.util import find_spec
+    spec=find_spec("physir")
+    if spec and spec.submodule_search_locations:
+        return sys.executable,str(Path(next(iter(spec.submodule_search_locations))).parent)
     physir_src = Path.home() / "code" / "PhysIR" / "src"
     for cand in (
         Path.home() / ".cache" / "physir-ui-venv" / "bin" / "python",
@@ -903,7 +819,7 @@ def physir_verify_handler(args: dict[str, Any], **_kw: Any) -> str:
                 enc = pb.get("enclosure") or {}
                 thm_path = (pb.get("files") or {}).get("theorem") or str(bundle_dir / "Theorem.lean")
                 out.update({
-                    "verified": "proved" if proved_ok else "refuted",
+                    "verified": "proved" if proved_ok else "assumed",
                     "passed": proved_ok,
                     "summary": (
                         f"[LEAN 4.33.1 KERNEL_CHECKED] {pb.get('observable_name')} guaranteed inside "
@@ -915,6 +831,9 @@ def physir_verify_handler(args: dict[str, Any], **_kw: Any) -> str:
                     "preview": f"file://{thm_path}",
                     "proof_bundle": pb,
                 })
+
+                if not proved_ok:
+                    out["summary"]="The returned bundle did not pass all certificate and Lean checks."
 
         if model_src and not certify_lean4:
             from energy.products.energyir_ij.swarm_judges import PhysIRCompilerJudge
@@ -983,11 +902,15 @@ def mathir_prove_handler(args: dict[str, Any], **_kw: Any) -> str:
         auth = CleanRoomProofAuthority()
         mj = MathIRCertificateJudge(auth)
         try:
+            if cert is not None and (variables is not None or terms is not None):
+                raise ValueError("submit one certificate or one polynomial")
             if isinstance(cert, dict) and cert:
                 verdict = mj.verify_certificate(subj, cert)
             elif isinstance(variables, list) and isinstance(terms, list):
                 quants = [tuple(q) for q in (args.get("quantifiers") or [["forall", v] for v in variables])]
-                norm_terms = [(list(t[0]), str(t[1])) for t in terms if isinstance(t, (list, tuple)) and len(t) == 2]
+                if not terms or any(not isinstance(t,(list,tuple)) or len(t)!=2 for t in terms):
+                    raise ValueError("every term requires exponents and coefficient")
+                norm_terms = [(list(t[0]), str(t[1])) for t in terms]
                 verdict = mj.verify_polynomial_cad(
                     subj,
                     variables=tuple(str(v) for v in variables),
@@ -1228,6 +1151,7 @@ MATHIR_SPARSE_SOS_2RDM_SCHEMA = {
                 "type": "string",
                 "enum": [
                     "sparse_sos_1200",
+                    "sparse_lower_bound",
                     "hubbard_2d",
                     "j1_j2_2d",
                     "navier_stokes_flowpipe",
@@ -1238,6 +1162,9 @@ MATHIR_SPARSE_SOS_2RDM_SCHEMA = {
                 ],
                 "description": "Frontier MathIR proof engine mode.",
             },
+            "terms":{"type":"array","description":"Pairs of exponent vector and rational coefficient for sparse_lower_bound."},
+            "claimed_lower_bound":{"description":"Exact rational lower bound requested for the supplied terms."},
+            "box_radii_sq":{"type":"object","description":"Optional squared radius by zero-based variable index."},
             "n_vars": {"type": "integer", "description": "Number of variables for sparse_sos_1200 (default 1200)."},
             "u_onsite": {"type": "number", "description": "Hubbard onsite repulsion U/t (default 4.0)."},
             "viscosity_nu": {"type": "number", "description": "Kinematic viscosity nu for navier_stokes_flowpipe (default 0.06)."},
@@ -1294,16 +1221,21 @@ def _run_physir_ext_json(
 
     py_mathir = Path.home() / ".cache" / "mathir-venv" / "bin" / "python"
     py_ext = Path.home() / "miniforge3" / "envs" / "physir-ext" / "bin" / "python"
-    if prefer_mathir_venv and py_mathir.is_file():
-        exe = str(py_mathir)
-    elif py_ext.is_file():
-        exe = str(py_ext)
-    elif py_mathir.is_file():
-        exe = str(py_mathir)
+    from importlib.util import find_spec
+    env = dict(os.environ)
+    roots=[]
+    for package in ("sdsc_engines","physir","energy"):
+        spec=find_spec(package)
+        if spec and spec.submodule_search_locations:
+            roots.append(str(Path(next(iter(spec.submodule_search_locations))).parent))
+    if len(roots)==3:
+        exe=sys.executable
+        env["PYTHONPATH"]=os.pathsep.join(dict.fromkeys(roots))
     else:
-        exe = sys.executable
-    env = dict(__import__("os").environ)
-    env["PYTHONPATH"] = "/Users/davidjohnson/code/PhysIR/src:/Users/davidjohnson/code/MathIR/python:/Users/davidjohnson/code/EnergyIR-edb/python"
+        candidates=(py_mathir,py_ext) if prefer_mathir_venv else (py_ext,py_mathir)
+        exe=next((str(x) for x in candidates if x.is_file()),sys.executable)
+        env["PYTHONPATH"]=os.pathsep.join(str(Path.home()/"code"/x) for x in
+            ("PhysIR/src","MathIR/python","EnergyIR-edb/python"))
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     for _tk in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "MKL_NUM_THREADS"):
         env[_tk] = "1"
@@ -1401,6 +1333,13 @@ def surrogate_certified_design_handler(args: dict[str, Any], **_kw: Any) -> str:
 
 
 def mathir_sparse_sos_2rdm_handler(args: dict[str, Any], **_kw: Any) -> str:
+    mode=args.get("mode")
+    if mode not in MATHIR_SPARSE_SOS_2RDM_SCHEMA["parameters"]["properties"]["mode"]["enum"]:
+        return json.dumps(dict(verified=False,passed=False,error="Explicit supported mode required"))
+    if mode=="sparse_lower_bound":
+        return geometric_wave_reason_handler(dict(mode=mode,params={k:v for k,v in args.items() if k!="mode"}))
+    if any(k in args for k in ("terms","polynomial","claimed_lower_bound","box_radii_sq")):
+        return json.dumps(dict(verified=False,passed=False,error="Use sparse_lower_bound for a supplied polynomial"))
     code = (
         "from fractions import Fraction\n"
         "import json, sys\n"
@@ -1409,8 +1348,8 @@ def mathir_sparse_sos_2rdm_handler(args: dict[str, Any], **_kw: Any) -> str:
         "mode = req.get('mode', 'sparse_sos_1200')\n"
         "if mode == 'sparse_sos_1200':\n"
         "    from sdsc_engines.m11.sparse_sos import prove_sparse_polynomial_lower_bound\n"
-        "    nv = max(4, int(req.get('n_vars', 1200)))\n"
-        "    poly = {'1': Fraction(7, 2) + Fraction(nv - 1)}\n"
+        "    nv = int(req.get('n_vars', 1200))\n"
+        "    if nv < 2: raise ValueError('benchmark requires at least two variables')\n    poly = {'1': Fraction(7, 2) + Fraction(nv - 1)}\n"
         "    for i in range(nv - 1):\n"
         "        poly[f'{i}^4'] = poly.get(f'{i}^4', Fraction(0)) + 10\n"
         "        poly[f'{i+1}^2'] = poly.get(f'{i+1}^2', Fraction(0)) + 10\n"
@@ -1419,7 +1358,7 @@ def mathir_sparse_sos_2rdm_handler(args: dict[str, Any], **_kw: Any) -> str:
         "        poly[f'{i}^1'] = poly.get(f'{i}^1', Fraction(0)) - 2\n"
         "    r = prove_sparse_polynomial_lower_bound(n_vars=nv, polynomial=poly, claimed_lower_bound=Fraction(7, 2))\n"
         "    ok = bool(r.verified and check_cert(r.certificate).accepted)\n"
-        "    print(json.dumps({'verified': 'proved' if ok else 'assumed', 'passed': ok, 'n_vars': nv, 'n_cliques': r.n_cliques, 'certified_lower_bound': str(r.certified_lower_bound), 'summary': f'[SPARSE SOS] Certified {nv}-variable quartic lower bound >= {r.certified_lower_bound} across {r.n_cliques} chordal cliques.'}))\n"
+        "    print(json.dumps({'verified': 'proved' if ok else 'assumed', 'passed': ok, 'scope':'built-in quartic benchmark', 'certificate':r.certificate, 'n_vars': nv, 'n_cliques': r.n_cliques, 'certified_lower_bound': str(r.certified_lower_bound), 'summary': f'[SPARSE SOS] Certified {nv}-variable quartic lower bound >= {r.certified_lower_bound} across {r.n_cliques} chordal cliques.'}))\n"
         "elif mode == 'j1_j2_2d':\n"
         "    from sdsc_engines.m8.quantum_2rdm import certify_j1_j2_2d_bootstrap\n"
         "    r = certify_j1_j2_2d_bootstrap(lx=2, ly=2, j1=1.0, j2=0.5)\n"
@@ -1449,7 +1388,7 @@ def mathir_sparse_sos_2rdm_handler(args: dict[str, Any], **_kw: Any) -> str:
         "    su3_ok = all(verify_lie_algebra_identities('SU(3)').values())\n"
         "    inst = certify_bpst_su2_instanton(scale_rho=1.2, coupling_g=1.0, anti_instanton=False)\n"
         "    ok = bool(su2_ok and su3_ok and inst.self_duality_max_residual < 1e-9 and abs(inst.numerical_pontryagin_charge - 1.0) < 1e-4)\n"
-        "    print(json.dumps({'verified': 'proved' if ok else 'computed', 'passed': ok, 'su2_lie_ok': su2_ok, 'su3_lie_ok': su3_ok, 'pontryagin_charge': round(inst.numerical_pontryagin_charge, 6), 'action_S_YM': round(inst.numerical_action_S_YM, 6), 'bogomolny_bound_8pi2': round(inst.exact_bogomolny_bound_S_YM, 6), 'self_duality_residual': inst.self_duality_max_residual, 'summary': f'[SU(2)/SU(3) YANG-MILLS INSTANTON] Q={inst.numerical_pontryagin_charge:.5f}, S_YM={inst.numerical_action_S_YM:.4f} == 8*pi^2 ({inst.exact_bogomolny_bound_S_YM:.4f}), *F=F err={inst.self_duality_max_residual:.2e}.'}))\n"
+        "    print(json.dumps({'verified': 'computed', 'passed': ok, 'su2_lie_ok': su2_ok, 'su3_lie_ok': su3_ok, 'pontryagin_charge': round(inst.numerical_pontryagin_charge, 6), 'action_S_YM': round(inst.numerical_action_S_YM, 6), 'bogomolny_bound_8pi2': round(inst.exact_bogomolny_bound_S_YM, 6), 'self_duality_residual': inst.self_duality_max_residual, 'summary': f'[SU(2)/SU(3) YANG-MILLS INSTANTON] Q={inst.numerical_pontryagin_charge:.5f}, S_YM={inst.numerical_action_S_YM:.4f} == 8*pi^2 ({inst.exact_bogomolny_bound_S_YM:.4f}), *F=F err={inst.self_duality_max_residual:.2e}.'}))\n"
         "elif mode == 'rough_kpz_spde':\n"
         "    from sdsc_engines.m1.rough_spde import renormalized_kpz_1d, renormalized_phi4_2d\n"
         "    kpz = renormalized_kpz_1d(n_coarse=32, n_fine=128)\n"
@@ -1553,20 +1492,7 @@ def triad_reproduce_attest_handler(args: dict[str, Any], **_kw: Any) -> str:
 
 GEOMETRIC_WAVE_REASON_SCHEMA = {
     "name": "geometric_wave_reason",
-    "description": (
-        "Execute zero-token (`0` <think> tokens, `0` DRAM bloat, `< 1 ms` in 48 MB SLC) multi-step geometric & physical "
-        "deduction via EnergyIR Geometric-Wave Engine v3 (`EnergyIR MM v3 + Wave v3`). Supports:\n"
-        "- 150,000+-variable multi-scale Eisenstein RG fault zoom (`rg_multiscale_zoom`)\n"
-        "- Chi^(3) Ablowitz-Ladik soliton & Takahashi-Satsuma tropical Box-Ball dynamics (`chi3_soliton_boxball`)\n"
-        "- LaxZonotope8 noisy sensor bifurcation cliff-splitting (`zonotope_riemann_split`)\n"
-        "- Zero-axiom H^1 Smith-Normal-Form `.spin` law autocompilation (`autocompile_h1_law`)\n"
-        "- All 5 Universal 10D Port-Hamiltonian industry verticals (`mode='port_hamiltonian_vertical'`, with "
-        "`params.vertical` in ['materials_wyckoff_retrosynthesis', 'biomechanics_plucker_6d', "
-        "'silicon_rtl_cdc_pdn_droop', 'systems_biology_homeostasis', 'robotics_se3_causal_control'])\n"
-        "- Verified 3D Spatial Pipeline (`render_3d=True`: emits `.vgb.json` + `<64 KB` Khronos `.glb` + 600-DPI "
-        "analytic H^1 cutaway `.png` with bijective `uint32` `pick_id` pixel provenance & Proof-Carrying Caption Critic)\n"
-        "- Reverse 3D Spatial SAT collision & keep-out clash resolution (`reverse_spatial_sat`)."
-    ),
+    "description": "Check explicit integer or rational data and return witnesses. Inspect the claim and status. Silicon outputs and images are exploratory.",
     "parameters": {
         "type": "object",
         "properties": {
@@ -1575,10 +1501,14 @@ GEOMETRIC_WAVE_REASON_SCHEMA = {
                 "enum": [
                     "weyl_orbit",
                     "tropical_inequality",
+                    "spin8_triality",
+                    "linear_feasibility",
+                    "sparse_lower_bound",
                     "sheaf_equation_repair",
                     "chi2_horn_egraph",
                     "floquet_induction",
-                    "spin8_triality",
+                    "integer_wave",
+                    "cayley_wave",
                     "rg_multiscale_zoom",
                     "chi3_soliton_boxball",
                     "zonotope_riemann_split",
@@ -1590,16 +1520,11 @@ GEOMETRIC_WAVE_REASON_SCHEMA = {
             },
             "params": {
                 "type": "object",
-                "description": (
-                    "Mode-specific parameters. For `mode='port_hamiltonian_vertical'`, pass "
-                    "`{'vertical': 'materials_wyckoff_retrosynthesis'|'biomechanics_plucker_6d'|"
-                    "'silicon_rtl_cdc_pdn_droop'|'systems_biology_homeostasis'|'robotics_se3_causal_control'}` "
-                    "(short aliases 'materials', 'biomechanics', 'silicon', 'systems_biology', 'robotics' also work)."
-                ),
+                "description": "Required model data. Use point_a_2x and point_b_2x for doubled E8, A and b for rational feasibility, or timing_paths for silicon.",
             },
             "render_3d": {
                 "type": "boolean",
-                "description": "When true, compile & render verified `.vgb.json` + `<64 KB .glb` + 600-DPI H^1 cutaway `.png` with clickable links.",
+                "description": "Compile an illustrative `.vgb.json` + `<64 KB .glb` + 600-DPI schematic `.png` with clickable links.",
             },
         },
         "required": ["mode"],
@@ -1625,23 +1550,6 @@ def _default_verified_3d_out_dir(sub_name: str) -> Optional[str]:
 
 
 def geometric_wave_reason_handler(args: dict[str, Any], **_kw: Any) -> str:
-    home_code = Path.home() / "code"
-    for _p in (
-        os.environ.get("ENERGYIR_EDB_PYTHON", "").strip(),
-        str(home_code / "EnergyIR-edb" / "python"),
-        str(home_code / "EnergyIR-edb" / "src"),
-        str(home_code / "energyir-wave"),
-        str(home_code / "MathIR" / "python"),
-        str(home_code / "PhysIR" / "src"),
-        "/Users/davidjohnson/code/EnergyIR-edb/python",
-        "/Users/davidjohnson/code/EnergyIR-edb/src",
-        "/Users/davidjohnson/code/energyir-wave",
-        "/Users/davidjohnson/code/MathIR/python",
-        "/Users/davidjohnson/code/PhysIR/src",
-        str(Path(__file__).resolve().parent),
-    ):
-        if _p and Path(_p).is_dir() and _p not in sys.path:
-            sys.path.insert(0, _p)
     try:
         from dataclasses import asdict
 
@@ -1664,66 +1572,63 @@ def geometric_wave_reason_handler(args: dict[str, Any], **_kw: Any) -> str:
             eng = GeometricWaveReasoningEngine(capacity_cells=512)
             rec = eng.reason(mode_str, call_params)
             out = asdict(rec)
-            out["verified"] = "proved" if rec.verified else "assumed"
+            out["verification_status"] = "checked" if rec.verified else "unknown"
             out["passed"] = bool(rec.verified)
-            out["backend"] = "c11_neon_ii91_v3"
-        except ImportError:
-            # Tier B: Resident local/cloud EnergyIR stack HTTP endpoint (`/v1/geometric_wave_reason`)
-            try:
-                req = urllib.request.Request(
-                    "http://127.0.0.1:8765/v1/geometric_wave_reason",
-                    data=json.dumps({"mode": mode_str, "params": call_params}).encode("utf-8"),
-                    headers={"Content-Type": "application/json"},
-                    method="POST",
+            out["backend"] = "checked_v1"
+        except ModuleNotFoundError as exc:
+            if exc.name != "energy": raise
+            from geometric_wave_standalone import run_standalone_geometric_wave_reason
+            out = run_standalone_geometric_wave_reason(mode_str,call_params)
+
+        if call_params.get("render_3d"):
+            from document_qa_critic import critique_verified_3d_artifact
+            scene = out["result_payload"].get("verified_3d")
+            if scene:
+                audit = critique_verified_3d_artifact(
+                    scene, caption_sentences=call_params.get("caption_sentences"),
+                    expected_receipt_sha256=call_params.get("expected_receipt_sha256"),
                 )
-                with urllib.request.urlopen(req, timeout=15.0) as resp:
-                    if resp.status == 200:
-                        out = json.loads(resp.read().decode("utf-8"))
-            except Exception:
-                out = None
-            # Tier C: Self-contained standalone NumPy + Pillow Geometric-Wave v3 engine (customer installers)
-            if out is None:
-                from geometric_wave_standalone import run_standalone_geometric_wave_reason
-
-                out = run_standalone_geometric_wave_reason(mode_str, call_params)
-                out["backend"] = "standalone_numpy_ii91_v3"
-
-        # If a Verified 3D payload was rendered, run Emmy's Proof-Carrying 3D Visual Critic & register 1-click file:// links!
-        v3d = (out.get("result_payload") or {}).get("verified_3d")
-        if isinstance(v3d, dict):
-            from path_linker import auto_linkify_local_paths, record_created_artifact
-            from visual_layout_auditor import audit_verified_3d_render_and_captions
-
-            captions = list(call_params.get("caption_sentences") or ["Verified 3D cutaway exposing II91Cell #100 defect."])
-            critic_rep = audit_verified_3d_render_and_captions(
-                v3d,
-                caption_sentences=captions,
-                expected_receipt_sha256=v3d.get("receipt_sha256"),
-            )
-            out["visual_critic_audit"] = critic_rep
-            if not critic_rep["passed"]:
+                out["visual_critic_audit"] = audit
+                out["passed"] = out["passed"] and audit["passed"]
+            else:
                 out["passed"] = False
-
-            link_parts: List[str] = []
-            for k_p, lbl_p in (("png_path", "600-DPI 3D H^1 Cutaway PNG"), ("glb_path", "Khronos 3D .glb"), ("vgb_path", "Verified .vgb Scene")):
-                raw_fp = str(v3d.get(k_p) or "").strip()
-                if raw_fp and Path(raw_fp).is_file():
-                    record_created_artifact(Path(raw_fp))
-                    link_parts.append(f"{lbl_p}: {raw_fp}")
-            if link_parts:
-                out["clickable_links"] = auto_linkify_local_paths(" | ".join(link_parts))
-
-        out["summary"] = (
-            f"[GEOMETRIC-WAVE {str(out.get('task_kind', mode_str)).upper()}] tier={out.get('tier_executed')}, "
-            f"tokens_emitted={out.get('think_tokens_emitted', 0)} (eliminated={out.get('think_tokens_eliminated', 0)}), "
-            f"wall={float(out.get('wall_us', 0.0)):.1f} us, energy={float(out.get('estimated_joules', 0.0)):.6f} J."
-        )
+                out["visual_critic_audit"] = dict(passed=False, issues=["Missing scene"])
+        out["summary"] = f"{mode_str} | {out['verified']} | {out['result_payload'].get('claim','see receipt')}"
         return json.dumps(out)
     except Exception as exc:
-        return json.dumps({"verified": "assumed", "passed": False, "error": f"{type(exc).__name__}: {exc}"})
+        return json.dumps({"verified": False, "passed": False, "error": f"{type(exc).__name__}: {exc}"})
 
+
+SCIENCE_SCHEMA = {
+    "name":"energyir_scientific_inquiry",
+    "description":"Discover conservation laws for a periodic lattice or general polynomial ODE. For ring provide k and beta, optional dt, steps, sites, drift_limit and coefficient candidates. For polynomial provide flow as one list of [rational, exponent vector] terms per derivative and basis as exponent vectors. Attach documents, questions or causal_spec for Decide. External escalation requires an operator-pinned disclosure.",
+    "parameters":{"type":"object","properties":{
+        "family":{"enum":["ring","polynomial"]},"goal":{"type":"string"},
+        "k":{},"beta":{},"dt":{"type":"number"},"steps":{"type":"integer"},"sites":{"type":"integer"},
+        "drift_limit":{},"flow":{"type":"array"},"basis":{"type":"array"},"candidates":{"type":"array"},
+        "documents":{"type":"array","items":{"type":"string"}},"questions":{"type":"object"},"causal_spec":{"type":"object"},
+        "policy":{"type":"object","description":"Optional finite loss model with world-specific obligations."},
+        "verify_lean4_cold":{"type":"boolean","description":"Require Lean to compile the generated scaled conservation identities and audit their axioms."},
+        "local_ij":{"type":"boolean"},"external_on_stall":{"type":"boolean"}
+    },"required":["family"]},
+}
+
+def science_handler(args,**kwargs):
+    try:
+        from energy.products.energyir_ij.swarm_engine import EnergyIRSwarmEngine,SwarmConfig
+        sw=EnergyIRSwarmEngine(config=SwarmConfig(n_agents=64,auto_discover_spin_cartridges=False),pin_slc_memory=False)
+        try:
+            rep=sw.run_scientific_inquiry(args)
+        finally:
+            sw.close()
+        from decide_tool_and_cmd import _save_decide_receipt
+        rep["receipt_path"]=str(_save_decide_receipt("science",rep))
+        return json.dumps(rep,allow_nan=False)
+    except Exception as exc:
+        return json.dumps(dict(verified=False,status="UNAVAILABLE",reason=str(exc)))
 
 FRONTIER_TOOL_SPECS = (
+    ("energyir_scientific_inquiry", SCIENCE_SCHEMA, science_handler, "🔬", "Discover and test conserved quantities with Swarm, PhysIR, MathIR, Wave and Decide."),
     ("lean_theorem_search", LEAN_THEOREM_SEARCH_SCHEMA, lean_theorem_search_handler, "🏛️", "Search local Lean 4 theorems + SI physics laws in <5 ms."),
     ("assimilate_paper_claim", ASSIMILATE_PAPER_CLAIM_SCHEMA, assimilate_paper_claim_handler, "🔬", "Assimilate & test paper equations via SI dimensional, limit & UV anomaly crucible."),
     ("spec_crucible_check", SPEC_CRUCIBLE_CHECK_SCHEMA, spec_crucible_check_handler, "⚖️", "Audit formal theorem/PDE specs with Z3 for non-vacuity and anti-cheat fidelity."),
@@ -1736,8 +1641,8 @@ FRONTIER_TOOL_SPECS = (
     ("mathir_sparse_sos_2rdm", MATHIR_SPARSE_SOS_2RDM_SCHEMA, mathir_sparse_sos_2rdm_handler, "🧮", "Prove 1,200+ variable Sparse Chordal SOS bounds & 2D Hubbard/J1-J2 2-RDM Quantum Bootstrap brackets."),
     ("autoformalize_paper_local", AUTOFORMALIZE_PAPER_LOCAL_SCHEMA, autoformalize_paper_local_handler, "📑", "100% local air-gapped free-form LaTeX -> Lean 4.33.1 autoformalizer & multimodal PDF/plot -> PhysLang compiler."),
     ("triad_reproduce_attest", TRIAD_REPRODUCE_ATTEST_SCHEMA, triad_reproduce_attest_handler, "🛡️", "Run air-gapped 7-pillar live nonce reproduction & Ed25519 UF_IMMUTABLE WORM attestation."),
-    ("geometric_wave_reason", GEOMETRIC_WAVE_REASON_SCHEMA, geometric_wave_reason_handler, "🔷", "Execute 0-token Geometric-Wave Engine v3 deduction, 150k-var RG, Chi^(3) solitons, 5 10D verticals & Verified 3D (.glb + 600-DPI cutaway)."),
-    ("energyir_decide", ENERGYIR_DECIDE_SCHEMA, energyir_decide_handler, "⚖️", "Execute 0-token System-One Decisions (noul/choice/score/65K-span/ffi_call), UK/USA/UAE/EU legal & Causa-Engine grounding, 10K-crystal sweeps & <1ms prescriptive repair."),
+    ("geometric_wave_reason", GEOMETRIC_WAVE_REASON_SCHEMA, geometric_wave_reason_handler, "🔷", "Check explicit geometric and linear models, inspect replay witnesses and draw illustrative timing scenes."),
+    ("energyir_decide", ENERGYIR_DECIDE_SCHEMA, energyir_decide_handler, "⚖️", "Review document spans and uncalibrated model estimates. No action approval or legal certification."),
     ("frontier_discover", FRONTIER_DISCOVER_SCHEMA, frontier_discover_handler, "🌌", "Run EnergyIR's 1,000-Agent Triad (PhysIR + MathIR) & Frontier Scientific Discovery Guild."),
     ("emmy_compute_mode", EMMY_COMPUTE_MODE_SCHEMA, emmy_compute_mode_handler, "⚡", "Inspect, download, or toggle Emmy's EnergyIR compute mode (`local` | `cloud` | `auto` | `download`)."),
 )

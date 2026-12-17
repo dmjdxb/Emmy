@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import sys
 
-EMMY_PLUGIN = Path("/Users/davidjohnson/code/Emmy/plugins/energyir_compute")
+EMMY_PLUGIN = Path(__file__).resolve().parents[1]/"plugins/energyir_compute"
 if str(EMMY_PLUGIN) not in sys.path:
     sys.path.insert(0, str(EMMY_PLUGIN))
 
@@ -31,7 +31,7 @@ def test_emmy_decide_tool_slash_command_and_blast_radius_gate() -> None:
     # Super-step workflow in Emmy eliminating intermediate LLM turns & glue tokens
     raw = energyir_decide_handler(
         {
-            "mode": "super_step",
+            "mode": "super_step", "jurisdiction":"EU",
             "documents": [
                 "Governing Law: GDPR 2016/679 Article 28. Section 5: Liability capped at 12 months fees.\n"
                 "Rider 3: Notwithstanding Section 5, subprocessor breach indemnity shall be uncapped unlimited."
@@ -39,14 +39,28 @@ def test_emmy_decide_tool_slash_command_and_blast_radius_gate() -> None:
         }
     )
     parsed = json.loads(raw)
-    assert parsed["status"] == "SLC_SUPER_STEP_COMPLETE"
-    assert parsed["output_tokens"] == 0
-    assert parsed["detected_jurisdiction"] == "EU"
-    assert parsed["prescribed_repair"]["post_repair_verified_clean"] is True
+    assert parsed["status"]=="MODEL_ESTIMATE"
+    assert parsed["jurisdiction_source"]=="user"
+    assert parsed["detected_jurisdiction"]=="EU"
+    draft,=parsed["prescribed_repair"]
+    assert draft["document"]==0 and draft["status"]=="DRAFT_FOR_REVIEW"
+    assert not draft["post_repair_verified_clean"]
+    assert parsed["blind_discovery"][0]["anomalies_found"]>0
+    assert not parsed["sheaf_audit"]["verified"]
+    for probe in (True,False):
+        assert not gate_mutating_tool_call("test_action",env_probed=probe)["approved"]
 
-    # Zero-token PolicyCVaR Blast-Radius Gate blocks unprobed mutating SQL call, approves probed call!
-    blocked = gate_mutating_tool_call("drop_customer_ledger", env_probed=False)
-    assert blocked["approved"] is False
-    assert blocked["recommended_evsi_probe"] == "dry_run_read_probe_before_drop_customer_ledger"
-    approved = gate_mutating_tool_call("drop_customer_ledger", env_probed=True)
-    assert approved["approved"] is True
+
+def test_value_of_observation_does_not_authorize_action():
+    def scenario(loss):
+        return dict(loss=loss, checks={"feasible": True})
+    model = dict(weights=["1/2", "1/2"], obligations=["feasible"],
+                 alternatives={"apply":[scenario(0),scenario(10)],"defer":[scenario(3),scenario(3)]},
+                 probes={"inspect":dict(cost="1/2",likelihoods={"low":[1,0],"high":[0,1]})})
+    result = gate_mutating_tool_call("apply", policy=model)
+    assert result["recommended_evsi_probe"] == "inspect"
+    assert result["policy_evaluation"]["probes"]["inspect"]["net_value"] == "1"
+    assert not result["approved"]
+    model["alternatives"]["apply"] = [scenario(0), scenario(0)]
+    result = gate_mutating_tool_call("apply", policy=model, env_probed=True)
+    assert result["policy_recommends_action"] and not result["approved"]

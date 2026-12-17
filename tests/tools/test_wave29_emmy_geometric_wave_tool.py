@@ -24,7 +24,10 @@ def test_emmy_geometric_wave_reason_tool_registered_and_executes() -> None:
     )
     doc = json.loads(raw)
     assert doc["passed"] is True
-    assert doc["verified"] == "proved"
+    assert doc["verified"] is True and doc["verification_status"] == "checked"
+    assert doc["result_payload"]["exact_solution"] == ["0","0","1","0","0","0","0","0"]
+    assert doc["result_payload"]["claim"] == "rational octonion equation"
     assert doc["think_tokens_emitted"] == 0
-    assert doc["think_tokens_eliminated"] == 800
-    assert "[GEOMETRIC-WAVE SPIN8_TRIALITY]" in doc["summary"]
+    params = dict(doc["result_payload"]["request"], vec_a=[0]*8)
+    bad = json.loads(geometric_wave_reason_handler(dict(mode="spin8_triality", params=params)))
+    assert bad["passed"] is False and bad["verified"] is False

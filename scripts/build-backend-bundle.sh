@@ -2,8 +2,8 @@
 # Build a self-contained, relocatable Emmy backend bundle for the current
 # platform/arch, so the desktop app can run the Python agent with ZERO developer
 # tooling on the user's machine --- no git, no compiler, no Command Line Tools, no
-# pip-at-runtime. The result is `apps/desktop/backend.tar.gz`, shipped inside the
-# signed app and extracted to ~/.robin/hermes-agent on first launch.
+# pip-at-runtime. The result is `apps/desktop/backend.tar.gz`, uploaded as a separate
+# versioned asset and extracted under the Emmy profile on first launch.
 #
 # Layout produced (extracted to ~/.robin/hermes-agent at runtime):
 #   hermes-agent/            -> full Emmy source (the agent core + plugins)
@@ -89,6 +89,13 @@ fi
 if command -v npm >/dev/null 2>&1 && [ -f "$AGENT_DIR/scripts/whatsapp-bridge/package.json" ]; then
   echo "[bundle] pre-installing WhatsApp bridge dependencies..."
   npm --prefix "$AGENT_DIR/scripts/whatsapp-bridge" install --omit=dev --no-audit --no-fund
+fi
+
+# Optional local scientific bundle. Use sibling checkouts and refuse a missing dependency.
+if [ "${EMMY_STAGE_ENERGYIR:-0}" = "1" ]; then
+  "$VENV_PY" -m pip install --break-system-packages --only-binary=:all: scipy==1.17.1 sympy==1.14.0 spglib==2.6.0 z3-solver==4.15.4.0
+  "$VENV_PY" "$REPO_ROOT/scripts/stage_integrity_candidate.py" "$BUNDLE_ROOT" "$AGENT_DIR"
+  ENERGYIR_DECIDE_DISABLE_HTTP_TAP=1 "$VENV_PY" -I -B "$REPO_ROOT/scripts/check_energyir_backend.py" "$AGENT_DIR"
 fi
 
 # 3c) Pre-compile Python bytecode (.pyc) so first-turn agent startup after an update is instantaneous.

@@ -1,0 +1,261 @@
+# Local qualification • 17 December 2026
+
+
+# Scientific reasoning in Emmy
+Emmy can search for conservation laws, reject counterexamples and choose among alternatives under explicit constraints. The local candidate passed selected end-to-end tests. Production release remains on hold.
+
+| Evidence | Result | Interpretation |
+|---|---|---|
+| E8 root pairs | 28,680 / 28,680 | All pairs passed. Every developer word replayed. |
+| Audit checks | 26 / 26 | Regression checks with two updated field lookups. |
+| Seeded cases | 2,550 / 2,550 | Six narrow suites in the isolated backend. |
+| Legacy geometry | 46 / 75 | Adapted fixtures. Several modes lack a valid model. |
+| Legacy Decide | 62 / 85 | Historical assertions include retired guarantees. |
+| Multimodal | 6 / 6 tests | 26 executed assertions. No independent 25-case set. |
+
+
+## The most important change
+A receipt now separates a checked proposition, a model estimate and a refusal. A hash binds content. It cannot establish that a document is true, that a clause governs or that Lean checked a particular answer.
+
+
+## What ran
+The staged Emmy 1.2.55 backend used its bundled ARM64 Python 3.11 and local dependencies. Registered tools handled scientific inquiry, geometry, document review and explicit UAE routing without developer paths. A separate 100-case run exercised the handlers, DOCX ingestion and saved receipts.
+
+
+## Release boundary
+The original application remains installed. The candidate uses a separate profile and launcher. Two desktop commands ran successfully. Page 10 reports the separate public retrieval benchmark, verified shell and outstanding release work.
+
+
+# Which proposition was checked?
+Read the claim inside the result. A checked inconsistency is an affirmative finding that the supplied equations disagree. It does not indicate a successful repair.
+
+
+## E8 orbit equivalence
+Coordinates use twice the lattice scale. All eight entries must be integers of one parity and the sum must be divisible by four. Supported squared norm is at most 32,767². For a doubled root r, the step is x minus (x · r / 4) r. The replay must reach the requested endpoint.
+
+The direct sum of four A2 lattices has determinant 81. E8 has determinant 1. An E8 construction from this sublattice needs index-nine gluing, for example via the ternary tetracode. Permuting or sorting arbitrary signed gains does not justify a compiled-page cache hit.
+
+
+## Consistency belongs to a specific constraint
+Five increments of +1 followed by −5 sum to zero. The loop admits vertex potentials 0 through 5. Changing the last edge to −4 gives a residual of 1. A second 0 → 1 edge of +2 conflicts even when the supplied loop closes. The traversal checks parallel edges and disconnected components.
+
+For a rational system A x = b, replay either an exact solution or a vector y with y^T A = 0 and y^T b ≠ 0. Nonzero first cohomology alone cannot decide consistency.
+
+| Operation | Supported check |
+|---|---|
+| Floquet | Power boundedness of a supplied rational map up to 6 × 6. Unit-circle eigenvalues must be semisimple. |
+| Positive Horn rules | Closure over positive rules. Weights guide the wave model. A conflict blocks acceptance. |
+| Zonotopes | Exact support along a supplied direction using every generator. |
+| Spatial boxes | Open box intersections and a replayed unconstrained translation. |
+
+
+# Evidence before interpretation
+The model returns uncalibrated scores and canonical UTF-8 spans. Treat a relevant passage as a lead for review. A legally controlling clause requires additional interpretation.
+
+
+## A concrete polarity test
+| Input | Score | Evidence |
+|---|---|---|
+| The rider creates an override. | 0.99723 | Asserted |
+| The rider does not create an override. | 0.00187 | Negated |
+| éΩ🙂 | — | Bytes [0, 8) |
+
+The polarity grammar covers a limited set of affirmative and negative constructions. The first generated run passed 889 of 1,000. It missed the base form of “establish.” The corrected rerun passed all 1,000. These cases are now development data. They cannot measure general language accuracy.
+
+
+## What joint consistency means
+For X, G, S and D there are 16 Boolean assignments. Retain mass only where D equals S when X is true and G otherwise. The resulting marginal is P(X and S) + P(not X and G). Multiplication of marginals would impose extra assumptions.
+
+Each connected component may have up to 12 binary heads. A linear program fits weighted absolute deviations, with zero direct weight on derived heads. Priority raises the weight on defining inputs. The receipt records nonzero atoms, prior scores, rules, final marginals and a numerical residual. The acceptance tolerance is 10⁻⁷.
+
+
+## Causality and actions
+Removing retrieval candidates measures score sensitivity. Finite binary response types require supplied world masses and both potential outcomes. Marginals alone give conservative intervention bounds. A requested probability floor cannot change an outcome. Environment probes and FFI scores never grant action permission.
+
+
+# What the tests actually cover
+The seeded run used seed 938124, with all case inputs and outputs in cases.jsonl. Cases were generated locally and are reproducible. They were not independently blinded.
+
+| Suite | Passed | Reference or criterion |
+|---|---|---|
+| Geometry | 1,000 | 500 rational systems and 500 support intervals checked against vertex enumeration. |
+| Documents | 1,000 | Ordered two-document polarity and citation checks with generated wording. |
+| Causal arithmetic | 250 | Potential outcomes against explicit enumeration of 23 equal-mass worlds. |
+| Engineering | 100 | One controlling revision, exact ps to fs conversion and an inclusive maximum. |
+| Joint consistency | 100 | Atom legality, normalization and reconstructed marginals with simultaneous rules. |
+| Emmy handlers | 100 | Consistent and inconsistent triangles, DOCX inputs, persisted decisions and digest checks. |
+
+
+## Historical tests are a different measurement
+Geometry now checks 120 scalar hops with bounded noise and a cubic remainder. Static and coupled timing are conditional on simulated amplitudes. No automatic cross-system transfer or full five-vertical validation was established.
+
+Decide passed 10/20, 9/10, 11/12, 5/10, 5/8, 6/8, 9/10 and 7/7 in suite order. A missing legacy field counts as a failed predicate. The older suite rewards unsafe approvals, artificial repair guarantees and leakage claims. It cannot serve as a product accuracy estimate.
+
+The earlier extended fixtures passed 10 of 15. Revised cases passed 15 of 15 with explicit inputs and negative controls. They measure different assertions. The 37 targeted core tests and five Emmy integration tests passed.
+
+
+# Energy, reversibility and memory
+Three matched idle and active windows per task used macOS IOReport on this host. The values are machine-wide readings and include other activity. They cannot support a speedup against another engine.
+
+
+## CPU energy per operation
+| Workload | Calls per window | Idle-adjusted median | Range |
+|---|---|---|---|
+| Repeated root pair | 10,016–10,147 | 0.590 mJ | 0.587–0.622 |
+| Short Decide input | 4,763–4,815 | 1.232 mJ | 1.204–1.404 |
+
+Subtract the preceding idle CPU power multiplied by active duration, then divide by completed calls. Each window lasts about one second. DRAM energy counters were active, but byte movement was not measured. No zero-traffic or 1,086× or 12,795× advantage is established.
+
+
+## A reversible map has a narrower guarantee
+The original rounded Q1.14 Cayley map is lossy. With zero coupling, auto mode uses cubic lifting. Explicit lifting also accepts periodic coupling. Each shear adds a deterministic shift of the unchanged component modulo 65,536. Reverse the shears and subtract the same shifts. The two wrappers recovered all 12,000 sites with zero mismatches.
+
+This map need not preserve energy. The input (11,998, 0) produced (11,996, 1,609), increasing squared norm by 2,540,893. Coupled auto retains a correction of four bytes per site plus metadata. Bare Cayley remains lossy.
+
+
+## Account for all bytes
+151,632 variables occupy 9.255 MiB at 64 bytes each, or 1.157 MiB at eight per cell before overhead. The reported 0.514 MiB excluded storage. A 576-byte summary reduced to 64 bytes cannot retain arbitrary inputs without more information.
+
+One crystal is 3,584 bytes. The feature arrays occupy 2,048 + 512 = 2,560 bytes. A 10,000-record buffer spans 35.84 MB. The active-span query took 1.302 ms in one run, examining up to 32 stored features per record. This excludes parsing and does not imply a full-byte scan.
+
+
+# Use and replay the candidate
+Open the EnergyIR-Qualification folder on the Desktop. Launch Emmy Candidate.command sets the separate runtime profile. Opening the app bundle directly bypasses that configuration.
+
+
+## Try the two registered tools
+For geometric_wave_reason, set mode to linear_feasibility and pass A = [[1], [1]] and b = [1, 2] in params. Expect verified true for the classification, consistent false and a left-null witness. For an E8 test, supply point_a_2x and point_b_2x with eight integers each.
+
+For energyir_decide, use create with an ordered documents list and a noul question whose prompt is “override”. Inspect the document number, canonical bytes and exact text. To select jurisdiction, enter /decide legal UAE followed by a quoted local path. An explicit selection is preserved.
+
+
+## Reproduce the evidence
+| Command in the qualification folder | Purpose |
+|---|---|
+| bash registered.sh | Load plugin registration and run both tools plus the slash command. |
+| bash qualification.sh | Regenerate the 2,550 cases using the staged interpreter. |
+| bash regression.sh | Run audit probes, exhaustive root replay and the two schema adaptations. |
+| bash legacy.sh | Rerun adapted historical checks with the developer environment. |
+| bash check_lean.sh | Rebuild the four theorem files against the cached toolchain. |
+
+
+## How the Mac release works
+GitHub Actions builds the Mac installer and a versioned backend tar.gz archive. Wheels supply Python dependencies. System trust checks validated both app bundles outside the sandbox. The original DMG has no usable outer signature. No GitHub tag or release was published.
+
+
+## Before production
+Require independent contracts with difficult scope and negation, matched specialist baselines, measured resource envelopes, full installer and UI acceptance, and a signed release. Consult Closure.csv for each finding. The remaining failures need further engineering and independent review.
+
+
+# From hypotheses to decisions
+Use /science ring 3/2 3/4 or send an explicit model to energyir_scientific_inquiry. The receipts contain the candidates, failed checks and winning law. Repeat with bash science.sh in the qualification folder.
+
+
+## A conservation law recovered from measurements
+PhysIR generated kinetic, quadratic and quartic observations on a periodic chain. The search used changes in those observations. Swarm scheduled candidate coefficients. MM calculated energies, Wave scored frequencies and MathIR expanded the power balance over each bond. Decide required a zero polynomial residual and drift below the limit on both grids.
+
+| Test | Observed result |
+|---|---|
+| Four nonlinear chains | 4/4 coefficient pairs recovered and replayed. Wrong coefficients and an excessively tight error budget both failed. |
+| First chain | For 3/2 and 3/4, maximum sampled drift was 3.42 × 10⁻¹⁰ at 16 sites and 4.67 × 10⁻¹¹ at 18 sites with half the time step. |
+| Polynomial systems | 20/20 quartic oscillator integrals recovered. All 20 false alternatives rejected by exact differentiation. |
+| Existing Triad | 64 virtual agents, 51 duplicates, 11 falsifications. The combined heat and coercivity result passed replay. |
+
+
+## Which decisions carry a check
+Policy mode compares every supplied alternative in every weighted scenario. It rejects violations, computes exact expected loss and reports ties. The test rejected the cheapest infeasible option. Evidence retrieval, causal assumptions and inferred jurisdiction stay visible. A proposed edit needs review.
+
+
+## Local and external AI
+Emmy shares one Qwen Crystal daemon. An extra test instance preceded a disk pause. The corrected route skipped IJ on a solved case. A live retry returned unusable output. A separate Qwen probe gave 1/2 for an estimate near 3/4. The exact checker rejects that pair. External Swarm escalation used only a mock transport.
+
+
+# What changed in the candidate
+The duplicate test process exited. Its private allocations were released. The original Qwen Crystal service reported healthy and retained its own 13.536 GB. The diagnostic now requests only service health.
+
+
+## What the verification covers
+| Route | Evidence and limits |
+|---|---|
+| Geometry | The swept-box solver checks every segment with exact fractions. A boundary contact gave the interval [1/4, 3/4]. A two-path scene identified the delayed path at cell 237. The layout is schematic. |
+| Law reuse | The controller checks the ordered matrix, right-hand side, page hash and equation before reuse. Reversed right-hand sides missed the cache. A cold Lean request recompiles. |
+| Decide | A scalar reference matched all 1,200 vectorized citations. Of 360,000 candidate conflict pairs, 128 were returned with the omitted count. A topic collision requires human review. |
+| PhysIR | Revision B superseded A. A 950 mV difference exceeded the new 0.9 V limit by 50 mV. A later 900 mV reading met it exactly. Cycles, ambiguity and mismatched units remained unresolved. |
+
+
+## Persistent Swarm
+Use /persistent-swarm start "science ring 3/2 3/4" --id chain1 for checkpointed work. The first run paused at the 8 GiB disk reserve. After space recovered, the local and extracted backends completed the chain. A separate two-step campaign also resumed successfully.
+
+A separate inquiry used a simulated provider. One failed proposal could not trigger a call. After 32 distinct failures, the approved prompt produced one simulated submission. A repeat reused the reply. A proposal must still pass the local scientific checks.
+
+
+## Remaining work
+Live IJ fusion passed two polarity tests. Arbitrary six-guild campaigns, provider billing and a new signed distribution remain unqualified. See Architecture.md and Science.md for inputs, limits and reproducible commands.
+
+
+# A campaign that survived a restart
+The extracted Mac backend ran two scientific models in sequence. Both passed local replay. Each result applies to the submitted equations and assumptions.
+
+
+## What the campaign did
+The first step checked a nonlinear chain with coefficients 3/2 and 3/4. Decide compared two alternatives. The lower-cost alternative violated its limit. MathIR checked the other alternative’s polynomial bound (x − y)² ≥ 0.
+
+After a clean pause, a new daemon instance read the checkpoint and ran the second step, a quartic oscillator. The two-entry signature chain validated. Lean 4.33.1 checked the generated integer identities for bond power and the derivative of the proposed integral. It rejected an incorrect chain coefficient in a separate test.
+
+The proofs cover those algebraic identities. Translating a physical system into those equations, choosing the policy costs and bounding simulator error require separate evidence.
+
+
+## Further checks in the extracted backend
+| Operation | Result and limit |
+|---|---|
+| Risk | 50 worst-case policies agreed with a grid reference. A separate test covered average loss in the upper tail. |
+| Crystals | 530 settings across 230 space groups matched numerical application of the same symmetry database. Four special sites also passed. |
+| Wave reversal | The bare adjoint missed all 45 initial states. Retained corrections recovered all 45 and rejected 45 corruptions. Budget four additional bytes per site plus hashes and serialization. |
+
+
+## Reproduce the checks
+From the qualification folder run bash verify_restored.sh and bash resumed.sh. The archive-qa folder contains separate logs and both step receipts. The tests used local Lean and no live AI requests.
+
+
+# Release decision remains on hold
+The Mac candidate passed the scoped tests. Historical failures and unverified distribution paths still prevent unrestricted release.
+
+
+## Independent comparisons
+| Test | Outcome |
+|---|---|
+| Z3 4.15.4 | All 600 rational systems agreed. Independent fraction arithmetic checked 245 solutions and 355 contradiction witnesses. |
+| ContractNLI | With training-only sparse weights, Decide retrieved evidence first on 1,066 of 1,188 queries and within three on 1,153. BM25 achieved 610 and 872 respectively. |
+| Test scope | 123 contracts with 2,091 queries. The retrieval check excluded 903 without annotated evidence. It did not test three-way legal inference. |
+
+Data from Koreeda and Manning, ContractNLI (2021), CC BY 4.0, stanfordnlp.github.io/contract-nli/. Production.md gives the custom overlap metric, baseline and development results.
+
+
+## Live model and desktop
+The desktop showed a checked ring identity and a UAE DOCX review labelled as an estimate. In a separate live trial Qwen suggested [1, 0]. Exact checks rejected it. The numerical fit recovered [3/2, 3/4] and passed replay in the final archive. The visible tests preceded this last change.
+
+
+## Distribution
+The existing notarized app passed verification. The installer image itself lacks a usable signature. The 76 desktop platform tests passed. A disposable backend replacement and rollback preserved test settings and sessions. The production updater, final desktop journey and cross-platform release still require acceptance.
+
+The full Emmy run reported 28,283 passes and 621 failures. See release-126/Results.md for reruns and open blockers. The existing release has not changed.
+
+
+# Evidence behind the repairs
+The local Mac candidate retains the wave engine, decision heads, formal checks and Swarm. It shares the existing qwen36_v12_winner_crystal service.
+
+
+## Geometry
+The native kernel computes net power from saturated coordinates. Every tick checks the stored energy and damping counters. Switching laws compares the actual state when present. Without a state the energy change remains unknown. These checks establish a discrete ledger, not physical validity.
+
+All five coupled wave examples now recover exactly using retained corrections. The other 29 historical misses concern four requests without cold proof, five empty seams, five incomplete vacancy systems, five missing dynamics, five incomplete paths and five missing scene inputs.
+
+
+## Decide
+The ContractNLI test set contains one exact normalized document duplicate from training. After excluding every query with a matching training evidence span, Decide found 956 of 985 within three and BM25 found 717. The hypotheses recur across documents. This is domain-specific retrieval.
+
+Expected value of sample information uses exact per-world probabilities, costs and losses. Replay requires the original structural model. The Causa Lean kernel checks graph and expression structure. It cannot certify a counterfactual from document scores.
+
+
+## Scientific scope
+Twelve coupled polynomial Hamiltonian models passed separate symbolic differentiation and replay. Twelve perturbed candidates failed. Independent frontier research, live external Swarm, final desktop acceptance and versioned installation remain open.
