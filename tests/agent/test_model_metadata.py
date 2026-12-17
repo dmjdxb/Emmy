@@ -1303,3 +1303,11 @@ class TestGrok43StaleCacheGuard:
                 slug, base_url=base, api_key="", provider="xai"
             )
             assert ctx == 256_000, f"{slug} should stay 256000, got {ctx}"
+
+
+def test_crystal_recognition_uses_endpoint_before_legacy_names():
+    from agent.model_metadata import _is_energyir_fast_endpoint
+    assert _is_energyir_fast_endpoint("qwen36_v12_winner_crystal","")
+    assert _is_energyir_fast_endpoint("deepseek-v4-flash","http://127.0.0.1:8765/v1")
+    assert not _is_energyir_fast_endpoint("deepseek-v4-flash","https://api.deepseek.com/v1")
+    assert not _is_energyir_fast_endpoint("x","https://example.org/127.0.0.1:8765")

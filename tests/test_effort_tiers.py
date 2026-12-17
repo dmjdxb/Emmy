@@ -31,9 +31,9 @@ class TestEffortTiers:
 
     def test_effort_to_model_each_tier(self):
         from robin.models import effort_to_model
-        assert effort_to_model("quick") == ("openai/gpt-oss-120b", "auto")
-        assert effort_to_model("balanced") == ("deepseek-ai/DeepSeek-V4-Flash", "auto")
-        assert effort_to_model("max") == ("deepseek-ai/DeepSeek-V4-Pro", "auto")
+        assert effort_to_model("quick") == ("qwen36_v12_winner_crystal", "auto")
+        assert effort_to_model("balanced") == ("qwen36_v12_winner_crystal", "auto")
+        assert effort_to_model("max") == ("qwen36_v12_winner_crystal", "auto")
 
     def test_unknown_effort_falls_back_to_default(self):
         from robin.models import effort_to_model, get_default_effort, get_effort_tier
@@ -50,11 +50,14 @@ class TestEffortTiers:
         from robin.models import get_effort_tier
         assert get_effort_tier("balanced")["cost_hint"] < get_effort_tier("max")["cost_hint"]
 
-    def test_aux_invariant_quick_matches_aux_model(self):
-        """Quick tier reuses the same cheap model the aux tasks already use,
-        confirming it is a served slug in the nous catalog."""
+    def test_blank_local_auxiliary_slot_and_effort_fallback_share_crystal(self):
+        from agent.auxiliary_client import _resolve_task_provider_model
         from robin.models import effort_to_model
-        assert effort_to_model("quick")[0] == "openai/gpt-oss-120b"
+        with patch("robin.config.load_config", return_value={"energyir": {"compute_mode":"local"}}):
+            provider,model,url,key,mode = _resolve_task_provider_model(task="vision")
+            assert (provider,model,url) == ("custom","qwen36_v12_winner_crystal","http://127.0.0.1:8765/v1")
+            assert model == effort_to_model("quick")[0]
+            assert all(effort_to_model(name)[0] == model for name in ("balanced","max"))
 
 
 class TestEffortTiersConfigOverride:

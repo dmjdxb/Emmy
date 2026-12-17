@@ -108,8 +108,12 @@ for source, stem in [
     )
     os.replace(str(dest) + ".part", dest)
 for folder in [site, agent]:
-    for module in ("robin/web_server.py", "robin/model_catalog.py", "plugins/context_engine/energyir_wave/__init__.py", "tui_gateway/server.py", "robin/tools_config.py", "toolsets.py"):
+    for module in ("robin/config.py", "robin/models.py", "agent/auxiliary_client.py",
+                   "agent/model_metadata.py", "agent/image_routing.py",
+                   "gateway/platforms/base.py", "plugins/platforms/discord/adapter.py",
+                   "robin/web_server.py", "robin/model_catalog.py", "plugins/context_engine/energyir_wave/__init__.py", "tui_gateway/server.py", "robin/tools_config.py", "toolsets.py"):
         if (folder / module).resolve() != (emmy / module).resolve():
+            (folder / module).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(emmy / module, folder / module)
     plugin = Path("plugins/energyir_compute")
     (folder / plugin).mkdir(parents=True, exist_ok=True)

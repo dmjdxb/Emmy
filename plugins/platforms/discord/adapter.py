@@ -117,7 +117,8 @@ def check_discord_requirements() -> bool:
     global DISCORD_AVAILABLE, discord, DiscordMessage, Intents, commands
     if DISCORD_AVAILABLE:
         return True
-    if importlib.util.find_spec("discord") is None:
+    import sys
+    if sys.modules.get("discord") is None and importlib.util.find_spec("discord") is None:
         token_configured = bool(os.getenv("DISCORD_BOT_TOKEN", "").strip())
         if not token_configured:
             try:

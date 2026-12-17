@@ -399,3 +399,14 @@ class TestEdgeCases:
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+def test_missing_evidence_never_substitutes_an_unrelated_desktop_file(tmp_path,monkeypatch):
+    monkeypatch.setenv("HOME",str(tmp_path))
+    (tmp_path/"Desktop").mkdir()
+    (tmp_path/"Desktop"/"exhibit.pdf").write_bytes(b"unrelated")
+    requested = str(tmp_path/"other"/"exhibit.pdf")
+    assert BasePlatformAdapter.extract_local_files(requested) == ([], requested)
+    actual = tmp_path/"Desktop"/"exhibit.pdf"
+    paths, _ = BasePlatformAdapter.extract_local_files(f"[Exhibit]({actual.as_uri()})")
+    assert paths == [str(actual)]

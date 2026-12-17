@@ -137,6 +137,20 @@ def make_message(attachments: list, content: str = "") -> SimpleNamespace:
     )
 
 
+@pytest.fixture(autouse=True)
+def _attachment_dns(monkeypatch):
+    """Keep the mocked HTTP transport offline while exercising the URL guard."""
+    import socket
+    lookup = socket.getaddrinfo
+
+    def resolve(host, *args, **kwargs):
+        if host == "cdn.discordapp.com":
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]
+        return lookup(host, *args, **kwargs)
+
+    monkeypatch.setattr(socket, "getaddrinfo", resolve)
+
+
 def _mock_aiohttp_download(raw_bytes: bytes):
     """Return a patch context manager that makes aiohttp return raw_bytes."""
     resp = AsyncMock()

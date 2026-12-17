@@ -800,11 +800,7 @@ def _ensure_hermes_home_managed(home: Path):
 # =============================================================================
 
 DEFAULT_CONFIG = {
-    # Leave the model UNSET on a fresh install so the desktop reports
-    # "unconfigured" and shows the EnergyIR setup screen. The model is locked to
-    # DeepSeek V4 Pro at onboarding: pasting the EnergyIR API key resolves the
-    # EnergyIR (together) provider, whose default model is DeepSeek V4 Pro. The
-    # UI never exposes a model picker, so it stays fixed thereafter.
+    # Fresh installs enter setup. The science profile seeds the resident Crystal endpoint.
     "model": "",
     "providers": {},
     "fallback_providers": [],
@@ -1227,7 +1223,7 @@ DEFAULT_CONFIG = {
     "auxiliary": {
         "vision": {
             "provider": "auto",    # auto | openrouter | nous | codex | custom
-            "model": "Qwen/Qwen3-VL-30B-A3B-Instruct",  # vision-language model (image input) via DeepInfra; 235B variant available
+            "model": "",
             "base_url": "",        # direct OpenAI-compatible endpoint (takes precedence over provider)
             "api_key": "",         # API key for base_url (falls back to OPENAI_API_KEY)
             "timeout": 120,        # seconds — LLM API call timeout; vision payloads need generous timeout
@@ -1236,7 +1232,7 @@ DEFAULT_CONFIG = {
         },
         "web_extract": {
             "provider": "auto",
-            "model": "deepseek-ai/DeepSeek-V4-Flash",
+            "model": "",
             "base_url": "",
             "api_key": "",
             "timeout": 360,        # seconds (6min) — per-attempt LLM summarization timeout; increase for slow local models
@@ -1244,7 +1240,7 @@ DEFAULT_CONFIG = {
         },
         "compression": {
             "provider": "auto",
-            "model": "deepseek-ai/DeepSeek-V4-Flash",
+            "model": "",
             "base_url": "",
             "api_key": "",
             "timeout": 120,        # seconds — compression summarises large contexts; increase for local models
@@ -1256,7 +1252,7 @@ DEFAULT_CONFIG = {
         # values in user config.yaml files are harmless leftovers and ignored.
         "skills_hub": {
             "provider": "auto",
-            "model": "deepseek-ai/DeepSeek-V4-Flash",
+            "model": "",
             "base_url": "",
             "api_key": "",
             "timeout": 30,
@@ -1264,7 +1260,7 @@ DEFAULT_CONFIG = {
         },
         "approval": {
             "provider": "auto",
-            "model": "deepseek-ai/DeepSeek-V4-Flash",           # fast/cheap model recommended (e.g. gemini-flash, haiku)
+            "model": "",
             "base_url": "",
             "api_key": "",
             "timeout": 30,
@@ -1272,7 +1268,7 @@ DEFAULT_CONFIG = {
         },
         "mcp": {
             "provider": "auto",
-            "model": "deepseek-ai/DeepSeek-V4-Flash",
+            "model": "",
             "base_url": "",
             "api_key": "",
             "timeout": 30,
@@ -1280,7 +1276,7 @@ DEFAULT_CONFIG = {
         },
         "title_generation": {
             "provider": "auto",
-            "model": "deepseek-ai/DeepSeek-V4-Flash",
+            "model": "",
             "base_url": "",
             "api_key": "",
             "timeout": 30,
@@ -1293,7 +1289,7 @@ DEFAULT_CONFIG = {
         # model is overkill for short spec expansion.
         "triage_specifier": {
             "provider": "auto",
-            "model": "deepseek-ai/DeepSeek-V4-Flash",
+            "model": "",
             "base_url": "",
             "api_key": "",
             "timeout": 120,
@@ -1306,7 +1302,7 @@ DEFAULT_CONFIG = {
         # uses more tokens than the specifier so allow more headroom.
         "kanban_decomposer": {
             "provider": "auto",
-            "model": "deepseek-ai/DeepSeek-V4-Flash",
+            "model": "",
             "base_url": "",
             "api_key": "",
             "timeout": 180,
@@ -1318,23 +1314,16 @@ DEFAULT_CONFIG = {
         # auto-generate button. Short, cheap call.
         "profile_describer": {
             "provider": "auto",
-            "model": "deepseek-ai/DeepSeek-V4-Flash",
+            "model": "",
             "base_url": "",
             "api_key": "",
             "timeout": 60,
             "extra_body": {},
         },
-        # Curator — skill-usage review fork. Timeout is generous because the
-        # review pass can take several minutes (umbrella building over hundreds
-        # of candidate skills). Defaults to the cheap aux model (gpt-oss-120b)
-        # like the other safe-text aux tasks — the review is non-destructive
-        # (archive-only, pinned-exempt), so the cheap model is a safe fit and
-        # avoids running this periodic background loop on the flagship. Set to
-        # "" to fall back to the main chat model; override via
-        # `hermes model` → auxiliary → Curator.
+        # Inherit the selected main model unless a profile supplies its own routing.
         "curator": {
             "provider": "auto",
-            "model": "deepseek-ai/DeepSeek-V4-Flash",
+            "model": "",
             "base_url": "",
             "api_key": "",
             "timeout": 600,
@@ -1342,21 +1331,14 @@ DEFAULT_CONFIG = {
         },
     },
 
-    # Primary-model effort ladder shown in the chat composer's effort selector.
-    # Each tier maps a user-facing effort level to a concrete primary model on
-    # the active provider (slugs are OpenRouter-style, matching the nous/EnergyIR
-    # catalog and the auxiliary.* blocks above). The selected tier sets the
-    # PRIMARY chat model only — auxiliary/tool-call tasks (auxiliary.*) are NOT
-    # affected and stay on their own cheap models. EnergyIR can retune tiers via
-    # config without a binary ship; an absent/partial block falls back to
-    # robin.models.EFFORT_TIERS_FALLBACK.
+    # All three tiers share one resident Crystal. Effort is sent separately.
     "effort_tiers": {
         "default": "balanced",          # tier id for new conversations
         "tiers": [
             {
                 "id": "quick",
                 "label": "Quick",
-                "model": "deepseek-ai/DeepSeek-V4-Flash",
+                "model": "qwen36_v12_winner_crystal",
                 "provider": "auto",
                 "blurb": "Fast, low cost — everyday questions",
                 "cost_hint": 1,         # relative cost weight (1=cheapest) for UI
@@ -1364,7 +1346,7 @@ DEFAULT_CONFIG = {
             {
                 "id": "balanced",
                 "label": "Balanced",
-                "model": "deepseek-ai/DeepSeek-V4-Flash",
+                "model": "qwen36_v12_winner_crystal",
                 "provider": "auto",
                 "blurb": "Great for docs & writing",
                 "cost_hint": 2,
@@ -1372,7 +1354,7 @@ DEFAULT_CONFIG = {
             {
                 "id": "max",
                 "label": "Max effort",
-                "model": "deepseek-ai/DeepSeek-V4-Pro",
+                "model": "qwen36_v12_winner_crystal",
                 "provider": "auto",
                 "blurb": "Deep reasoning — uses your limits faster",
                 "cost_hint": 3,
@@ -1710,13 +1692,8 @@ DEFAULT_CONFIG = {
     # Uses the same runtime provider resolution as CLI/gateway startup, so all
     # configured providers (OpenRouter, EnergyIR, Z.ai, Kimi, etc.) are supported.
     "delegation": {
-        # Cheap-but-capable default so parallel subagents don't inherit a Max
-        # parent's flagship (deepseek-v4-pro), which multiplies cost across
-        # max_concurrent_children. Balanced (flash) keeps subagents capable
-        # enough for real multi-step tool work — avoid the cheapest tier here,
-        # since underpowered subagents can loop/retry and cost MORE. Set to ""
-        # to inherit the parent model instead.
-        "model": "deepseek-ai/DeepSeek-V4-Flash",
+        # Workers inherit the selected endpoint and model.
+        "model": "",
         "provider": "",    # empty = inherit parent provider + credentials (same endpoint as the swapped-in model)
         "base_url": "",    # direct OpenAI-compatible endpoint for subagents
         "api_key": "",     # API key for delegation.base_url (falls back to OPENAI_API_KEY)
@@ -2181,7 +2158,7 @@ DEFAULT_CONFIG = {
     # update model picker lists without shipping a hermes-agent release.
     # The default URL is served by the docs site GitHub Pages deploy.
     "model_catalog": {
-        # OFF: Emmy's models (V4-Flash / V4-Pro) come from effort_tiers, not a remote
+        # OFF: Emmy's effort choices come from effort_tiers, not a remote
         # catalog. The old robin.energyir.com host is dead and fetching it on every init
         # cost latency (a cause of "agent initialization timed out") + log noise.
         "enabled": False,

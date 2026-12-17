@@ -243,6 +243,8 @@ model:
   default: deepseek-v4-pro
 """)
         monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test")
+        # Model an installation with no optional on-device OCR either.
+        monkeypatch.setitem(sys.modules, "plugins.energyir_compute.local_vision_helper", None)
         _fresh_modules()
 
         from tools.vision_tools import check_vision_requirements
@@ -258,6 +260,8 @@ model:
   default: deepseek-v4-pro
 """)
         monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test")
+        # Model an installation with no optional on-device OCR either.
+        monkeypatch.setitem(sys.modules, "plugins.energyir_compute.local_vision_helper", None)
         _fresh_modules()
 
         import tools.browser_tool
@@ -295,3 +299,12 @@ model:
         import tools.browser_tool
         with patch.object(tools.browser_tool, "check_browser_requirements", return_value=True):
             assert tools.browser_tool.check_browser_vision_requirements() is True
+
+def test_offline_vision_still_available_with_bundled_ocr(isolated_home, monkeypatch):
+    _fresh_modules()
+    from agent import auxiliary_client
+    from tools.vision_tools import check_vision_requirements
+    monkeypatch.setattr(auxiliary_client, "resolve_vision_provider_client",
+                        lambda **kw: ("auto", None, None))
+    from plugins.energyir_compute.local_vision_helper import inspect_image_locally
+    assert callable(inspect_image_locally) and check_vision_requirements()

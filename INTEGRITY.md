@@ -1,6 +1,6 @@
 # Emmy scientific qualification • 17 December 2026
 
-**Hold the release.** These results cover the staged working source after macOS 1.2.56-rc.2. The installed app and the signed candidate do not contain these latest changes. The table separates existing tests from tests that provide the previously missing equations, data or scope. This record supersedes conflicting scores in the historical notes below.
+**Hold the release.** Updated after live Swarm qualification and the physical mesh study. These results cover the staged working source after macOS 1.2.56-rc.2. The installed app and the signed candidate do not contain these latest changes. The table separates existing tests from tests that provide the previously missing equations, data or scope. This record supersedes conflicting scores in the historical notes below.
 
 | Check | Result | What the result establishes |
 |---|---:|---|
@@ -8,13 +8,36 @@
 | Historical geometry | 50 of 75 | 25 original predicates still fail. Four more Lean checks now pass. |
 | Geometry with explicit models | 75 of 75 | New fixtures with specified equations and observations. |
 | Historical Decide | 62 of 85 | 23 predicates still fail. |
-| Separate Decide checks | 23 of 23 | Narrower checks described below. No combined score. |
+| Separate Decide checks | 23 of 23 | Version 2 separately evaluates all 85 behavior contracts. The original score is unchanged. |
 | ContractNLI test evidence | 1,153 of 1,188 | At least one annotated passage among three results. BM25 found 872. |
 | Independent checks on generated inputs | 600 of 600 | Z3 comparison, including 245 consistent systems. |
 | Hamiltonian tests | 12 recovered, 12 perturbations rejected | Independent symbolic differentiation on generated polynomials. |
 | Residual correction | 4 recovered, 16 altered receipts rejected | Local replay rejected edits even after recomputing hashes. |
 
-## What ran through Emmy
+## New validation evidence
+
+The unmodified historical questions remain useful negative controls. The supplied geometry suite records all 25 supplemental models and a digest. It checks actual port state, lattice equations and precursor reachability, affine periods, paths with uncertainty, and rendered scene files. Removing a precursor, making a period expansive and shifting a path into contact challenge the positive results. These inputs are synthetic. They cannot recover missing field measurements.
+
+The version 2 Decide suite passed 85 of 85 specified behaviors. It retains 62 original criteria and separately identifies 23 revised criteria. It checks exact UTF-8 excerpts, whether any spans remain after exclusion, joint probability witnesses, action authority and original-document draft replay. A rehashed edit to a draft was rejected. Two randomized binary models gave identical observed and interventional probabilities of one half while the probability of necessity was zero in one model and one in the other. This explains why refusing a point estimate can be the correct result. None of these counts measures general legal accuracy.
+
+### Independent orbital data
+
+The staged scientific tool searched all 44 monomials of degree one and two in an eight-variable polynomial lift of the circular restricted three-body problem. The derivative matrix had rank 43. The solution, normalized by the x² coefficient, was the Jacobi integral. Lean checked the denominator-cleared polynomial identity, and replay reproduced it. The mapping from physical distances to the lifted inverse-distance coordinates and the experimental data are outside the Lean statement.
+
+On the [NASA JPL northern Earth–Moon L1 halo catalogue](https://ssd-api.jpl.nasa.gov/doc/periodic_orbits.html), the maximum absolute Jacobi discrepancy over 5,731 records was 5.78 × 10⁻¹⁵ or less. Changing the x² coefficient by 0.01 raised the maximum to 0.00871. Independent six-state DOP853 integration over one period for nine evenly spaced catalogue indices gave maximum state closure error 1.64 × 10⁻¹⁰ and maximum drift 2.07 × 10⁻¹¹ in normalized units. This reproduces a known law using external data. Independent expert review and original frontier discovery remain open.
+
+### Energy counters
+
+The Mac supplied IOReport Energy Model counters over five warmed repetitions per workload. Each trial was followed by a matching sleep interval. Medians are whole-system joules per batch, with no background subtraction. Decide used the local decision heads with the HTTP tap off.
+
+| Work per trial | CPU active / idle | GPU active / idle | DRAM active / idle |
+|---|---:|---:|---:|
+| 8,128 E₈ half-integer root pairs | 3.720 / 0.187 | 0.0863 / 0.0862 | 0.612 / 0.367 |
+| 100 two-exhibit Decide evaluations | 2.512 / 1.614 | 0.0357 / 0.0398 | 0.289 / 0.346 |
+
+Background noise is apparent in the DRAM and GPU readings. These vendor counters cannot establish process energy, DRAM bytes, comparative energy advantages or wall-plug energy. The test does not include resident inference or an external baseline.
+
+## Earlier end-to-end run with the resident Crystal
 
 The registered scientific tool processed a periodic lattice model, two disagreeing exhibits, a binary potential-outcome table and a two-action loss model in one invocation. A resident IJ request proposed [1, 0]. Exact conservation failed. Fitting the residual on training samples recovered [3/2, 3/4]. The candidate passed the algebraic check and sampled drift checks at 16 and 18 sites. Lean 4.33.1 verified the denominator-cleared bond power identity. The policy chose to wait under the supplied losses. Causa computed 1/2 observed, 1 under intervention and 0 for necessity under the supplied response distribution. These are separate conclusions under separate assumptions.
 
@@ -57,7 +80,9 @@ Retain these failures in the baseline. The model-complete checks separately show
 
 Use the isolated science-enabled backend Python with -I and assertions enabled. Run Emmy/scripts/check_energyir_backend.py with the staged backend root for the offline checks. Run Emmy/scripts/check_resident_science.py with the existing service available, an explicit ENERGYIR_LEAN_BIN path and the local profile. The second script uses a temporary home. It never launches a second model. The source tests include EnergyIR tests/test_design_routes.py, Wave tests/test_joint_sensitivity.py and Emmy tests/test_emmy_integrity_routes.py.
 
-The staged suites passed 66 existing checks, 44 route and integrity checks and 35 Wave checks. The revised extended suite passed 15 of 15. Its predecessor passed 10 of 15. The focused Emmy test run passed 39 of 39. These counts overlap and should never be added to produce a single benchmark score. A wider earlier Emmy replay reported 175 failures and four modules that did not collect. Follow-up tests fixed some causes. A clean full-suite pass remains outstanding.
+The staged suites passed 69 integrity checks, 44 route checks, 35 Wave checks and 15 extended tests. Five pressure-sampling tests and two Metal comparisons passed. These overlap. The focused Emmy suite passed 39 of 40. The remaining persistent Swarm lifecycle test paused below its 8 GiB free-space threshold. This prevents a clean desktop qualification even though the earlier bounded provider test succeeded.
+
+A wider replay of 151 files had 5,774 passes and 136 failures. A subsequent nine-file rerun passed all 313 tests including new controls. Those modules contained nine of the earlier failures. Of the other 127 failures, one is the resource pause and 126 remain unresolved. No merged score is inferred. Remaining failures include profile selection, CLI and provider compatibility, gateway services and platform-dependent tools such as systemctl. No all-repository green run is claimed. The current release archive is unchanged.
 
 ## What the two engines do
 
@@ -82,23 +107,41 @@ Reproduce the refinement study from PhysIR using the scientific Python environme
 
 ### The separate wind-tunnel test
 
-[NASA Glenn’s ONERA M6 archive](https://www.grc.nasa.gov/www/wind/valid/m6wing/m6wing.html) records the transonic wing test. The pressure comparison now uses 271 experimental taps over seven span stations. An earlier shortcut used inaccurate reference minima. The revised reduced model compares the RMS error of the seven minimum pressure coefficients with their mean absolute measured magnitude. The result was **17.99%**, or 18.19% with the contract allowance, against a 4.5% limit. Lift and drag lack accepted reference values in this contract.
+[NASA Glenn’s ONERA M6 Test 2308](https://www.grc.nasa.gov/www/wind/valid/m6wing/m6wing.html) provides 271 pressure taps across seven span stations. The revised solver samples physical wall triangles on the matching skin, including the 99% station. The common leading edge requires both skins. Geometric roundoff is limited to one picometre with an additional barycentric cap. The pressure diagnostic uses the normal component of the wall momentum flux. The original 151-tap RMSE of 0.493 is not comparable to a full-surface score.
 
-The separate adaptive 3D run used the corrected airfoil, chord and prism orientation. It refined 2,789 cells to 4,910 and covered 151 of 271 measurements on the corresponding wing surfaces without extrapolation. Pressure coefficient RMSE was 0.493 in absolute units over those points. The 99% span station lacked coverage. This case fails validation. The next physical checks require greater surface coverage, grid convergence and comparison to the actual measured pressure curves. Two Metal witness tests passed. Those checks do not establish an all-GPU run.
+The campaign now runs the finite-volume solver. The old 17.99% empirical pressure error is retained only as a diagnostic. The score is the RMS difference between seven predicted and measured station minima divided by the mean magnitude of the measured minima. Add 0.002 before comparison with the strict 0.045 limit. Lift and drag lack accepted reference values in this contract.
 
-The 34-case local campaign recorded 29 passes, one experimental miss and four cases awaiting hardware or reference data. The remembered 1.38% cannot be applied as a NASA accuracy rating, a speed comparison or a general accuracy guarantee.
+| Cells | Wing spacing (m) | Tap Cp RMSE | Adjusted station error | Change from previous grid, Cp RMS |
+|---:|---:|---:|---:|---:|
+| 2,789 | 0.14 | 0.4670 | 33.72% | — |
+| 4,427 | 0.1 | 0.4482 | 31.37% | 0.1915 |
+| 7,316 | 0.07 | 0.4003 | 22.80% | 0.1946 |
+| 12,451 | 0.05 | 0.4094 | 13.31% | 0.2191 |
+| 22,980 | 0.035 | 0.3531 | 12.39% | 0.2388 |
+
+All five runs used 2,400 local time steps at CFL 0.42 and zero positivity repairs. The 7,316-cell campaign case failed with 22.80% after allowance. The five-level study did not show grid independence. The pressure curves changed more between the final two meshes than between the first two. Two Metal comparisons exercise selected kernels. They do not establish a complete GPU simulation.
+
+An additional graded leading-edge mesh with 35,808 cells covered all 271 taps, including 45 of 45 at 99% span. Cp RMSE fell to 0.17784. The station error was 12.388% before allowance and 12.588% after allowance. This result still fails. The requested finer exploratory mesh would have needed 58,579 cells, above the 40,000-cell limit for this test. No calculation beyond the limit was attempted. The short default adaptive run reached 4,910 cells from 2,789 and had full-coverage Cp RMSE 0.652.
+
+To repeat the graded run, use Emmy’s cfd3d_unstructured_amr tool with the following arguments.
+
+```json
+{"case":"onera_m6_wing","wing_mesh_size":0.06,"leading_edge_spacing":0.01,"amr_cycles":0,"steps_per_stage":2400,"lts_cfl":0.42}
+```
+
+The native solver uses reflected HLLC wall states and bounds reconstructed face values by the surrounding cell extrema, including at boundaries. A further study needs time convergence at each resolution, near-wall and shock resolution, and independent force references. The new campaign transport separates CAD progress messages from the machine-readable result. A proof for an additional claim cannot override a failed campaign.
+
+The staged Emmy 34-case run returned 29 passes and one failure among 30 executed cases. Four were gated by fracture reference recovery, p-bit hardware calibration, stochastic hardware economics and EnergyIR device economics. No supercomputer run or general accuracy guarantee follows from these comparisons.
 
 ## Desktop and external review
 
 Emmy routes local work to qwen36_v12_winner_crystal on loopback. Quick, balanced and max pass their effort to Wave while sharing the resident weights. External reasoning remains confined to the authorized Swarm path. The signed-in user controls its key, prompt approval and limits. A settings handshake only checks provider access. The app now distinguishes a pending request from a provider refusal, blocks concurrent probes and rejects incomplete and unexpected replies.
 
-In the bounded live test, model discovery returned HTTP 200. The fixed connection check returned HTTP 429. The provider accepted the separate synthetic ring request after 41 rejected proposals but ended it with a failed status and no usable proposal. The harness supplied controlled failures to test escalation. This was a controlled test of escalation. No repeat submission was made. No usage record established a final provider charge.
+The fixed OK request succeeded on retry. The controlled campaign used 41 deliberately rejected local candidates. The Swarm Architect returned 3/2 and 3/4 at xhigh, with an empty exact algebraic residual and two holdout drifts below 3.42 × 10⁻¹⁰. The test exercises the handoff and local verification. It does not measure the natural escalation rate. Only the approved synthetic text and request metadata were used. No billing-statement or desktop button test is implied.
 
 The previously signed macOS 1.2.56-rc.2 disk image passed the local launch and reopen checks, with the dashboard ready in 43.81 and 2.58 seconds respectively. Gatekeeper rejected the unnotarized candidate. Those launch results apply only to the previous image. Independent frontier validation, hardware energy and DRAM measurements, live Architect success, full desktop acceptance of the repaired source and production signing and notarization remain open.
 
 The Emmy GitHub Actions release uses a version tag or manual dispatch. Its macOS distribution includes a disk image, an updater ZIP and a separate backend archive. The EnergyIR wheel workflow is separate. No release is authorized by this test report.
-
----
 
 ## Earlier qualification record
 

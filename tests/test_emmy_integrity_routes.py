@@ -91,3 +91,24 @@ def test_science_uses_saved_profile_only_for_swarm_opt_in():
             science_handler(dict(family="ring", external_on_stall=enabled))
         builder.assert_called_once_with()
         assert recorded == [None, builder.return_value]
+
+
+def test_physir_native_progress_and_combined_failure(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import pytest
+    from frontier_tools_defs import _read_physir_result, physir_verify_handler
+    doc = dict(ok=True, campaign=dict(campaign=dict(id="wing",executed=True,
+               decision=dict(decision="FAIL"),evidence_guard=dict(fresh_physical_evidence=True))),
+               proof_bundle=dict(sdsc_verify_accepted=True,lean_evidence="kernel_checked",sorry_free=True))
+    frame = "EMMY_PHYSIR_RESULT "+json.dumps(doc)
+    stdout = "STEP transfer complete\n"+frame+"\nClosing mesh\n"
+    assert _read_physir_result(stdout) == doc
+    for bad in [stdout+frame, "{}", 'EMMY_PHYSIR_RESULT {"ok":"yes"}']:
+        with pytest.raises(ValueError):
+            _read_physir_result(bad)
+    monkeypatch.setattr(Path,"home",lambda:tmp_path)
+    with patch("frontier_tools_defs._discover_physir_certify_runtime",return_value=(sys.executable,str(tmp_path))), \
+         patch("liveness_watchdog.run_with_liveness_watchdog",return_value=SimpleNamespace(returncode=0,stdout=stdout)):
+        result = json.loads(physir_verify_handler(dict(run_campaign_id="wing",certify_lean4=True)))
+    assert result["passed"] is False and result["verified"] == "computed"
+    assert result["campaign_passed"] is False and result["proof_bundle"]["sorry_free"]

@@ -4688,6 +4688,16 @@ def _get_auxiliary_task_config(task: str) -> Dict[str, Any]:
     if not isinstance(task_config, dict):
         task_config = {}
 
+    # Older local profiles can lack newly added task slots. Keep those calls
+    # on the resident service even if unrelated API credentials are available.
+    compute = config.get("energyir") if isinstance(config, dict) else None
+    if isinstance(compute, dict) and compute.get("compute_mode") == "local":
+        endpoint = "http://127.0.0.1:8765/v1"
+        # Do not inherit OPENAI_API_KEY on a local OpenAI-compatible endpoint.
+        key = task_config.get("api_key") if task_config.get("base_url") == endpoint else None
+        return dict(task_config, provider="together", model="qwen36_v12_winner_crystal",
+                    base_url=endpoint, api_key=key or "no-key-required", api_mode="chat_completions")
+
     # Layer plugin-declared defaults underneath user config so
     # ctx.register_auxiliary_task(defaults={...}) takes effect without
     # forcing the user to write config.yaml entries.

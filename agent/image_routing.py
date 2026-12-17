@@ -271,6 +271,10 @@ def _lookup_supports_vision(
     override = _supports_vision_override(cfg, provider, model)
     if override is not None:
         return override
+    # Preserve the known text-only restriction when the online catalog is
+    # unavailable. Legacy slugs on the local Crystal adapter are separate.
+    if provider == "deepseek" and model in {"deepseek-v4-pro", "deepseek-v4-flash"}:
+        return False
     if not provider or not model:
         return None
     try:

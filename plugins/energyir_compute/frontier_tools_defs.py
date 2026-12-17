@@ -646,7 +646,7 @@ elif req.get("paper_excerpt"):
     from physir.pce.ui.paper_translator import translate_paper_to_physir
     translation = translate_paper_to_physir(req["paper_excerpt"], require_confirmed_assumptions=False)
     if not translation.get("ready_for_simulation"):
-        print(json.dumps({"ok": False, "translation": translation}))
+        print("\nEMMY_PHYSIR_RESULT " + json.dumps({"ok": False, "translation": translation}))
         sys.exit(0)
     target_spec = translation["model_v02"]
 elif req.get("model_source"):
@@ -662,8 +662,20 @@ if certify_lean4 and target_spec is not None and bundle_doc is None:
     bundle_doc = bundle.to_document()
     bundle_doc["theorem_source"] = Path(bundle.files["theorem"]).read_text(encoding="utf-8")
 
-print(json.dumps({"ok": True, "translation": translation, "proof_bundle": bundle_doc, "campaign": campaign_doc}))
+print("\nEMMY_PHYSIR_RESULT " + json.dumps({"ok": True, "translation": translation, "proof_bundle": bundle_doc, "campaign": campaign_doc}))
 """
+
+
+def _read_physir_result(stdout):
+    """Native CAD and meshing libraries also write progress to stdout."""
+    marker = "EMMY_PHYSIR_RESULT "
+    frames = [line[len(marker):] for line in stdout.split("\n") if line.startswith(marker)]
+    if len(frames) != 1:
+        raise ValueError("missing or ambiguous PhysIR result frame")
+    data = json.loads(frames[0])
+    if not isinstance(data, dict) or type(data.get("ok")) is not bool:
+        raise ValueError("malformed PhysIR result")
+    return data
 
 
 def _discover_physir_certify_runtime() -> tuple[str, str] | None:
@@ -763,7 +775,7 @@ def physir_verify_handler(args: dict[str, Any], **_kw: Any) -> str:
                     "subject_key": subj,
                     "error": f"physir certify failed (rc={proc.returncode}): {(proc.stderr or proc.stdout).strip()[:500]}",
                 })
-            sub_res = json.loads(proc.stdout)
+            sub_res = _read_physir_result(proc.stdout)
             if not sub_res.get("ok"):
                 tr_fail = sub_res.get("translation") or {}
                 return json.dumps({
@@ -786,6 +798,8 @@ def physir_verify_handler(args: dict[str, Any], **_kw: Any) -> str:
                     out["verified"] = "computed"
                     out["passed"] = bool(tr_doc.get("ready_for_simulation"))
 
+            if run_cid and not sub_res.get("campaign"):
+                raise ValueError("requested campaign result missing")
             if sub_res.get("campaign"):
                 camp = sub_res["campaign"]
                 out["campaign_execution"] = camp
@@ -811,6 +825,8 @@ def physir_verify_handler(args: dict[str, Any], **_kw: Any) -> str:
                                passed=bool(ran and fresh and dec == "PASS"),
                                summary=f"[M4 MAX BENCHMARK {c_item.get('id')}] {dec}. {scope} ($0.00 cloud spend).")
 
+                out["campaign_passed"] = out["passed"]
+                out["campaign_summary"] = out["summary"]
             if sub_res.get("proof_bundle"):
                 pb = sub_res["proof_bundle"]
                 proved_ok = (
@@ -887,9 +903,15 @@ def physir_verify_handler(args: dict[str, Any], **_kw: Any) -> str:
                     "`run_campaign_id`, or `synthesize_family`."
                 ),
             })
+        if run_cid:
+            if certify_lean4 and not out.get("proof_bundle"):
+                out.update(passed=False, reason="requested proof bundle missing")
+            if not out["campaign_passed"] or not out.get("passed"):
+                out.update(verified="computed", passed=False,
+                           summary=out["campaign_summary"] + " Combined request failed.")
         return json.dumps(out)
     except Exception as exc:
-        return json.dumps({"verified": "assumed", "subject_key": subj, "error": f"{type(exc).__name__}: {exc}"})
+        return json.dumps({"verified": "assumed", "passed": False, "subject_key": subj, "error": f"{type(exc).__name__}: {exc}"})
 
 
 def mathir_prove_handler(args: dict[str, Any], **_kw: Any) -> str:
@@ -1111,6 +1133,10 @@ CFD3D_UNSTRUCTURED_AMR_SCHEMA = {
             },
             "mach": {"type": "number", "description": "Freestream Mach number for ONERA M6 (default 0.8395)."},
             "alpha_deg": {"type": "number", "description": "Angle of attack in degrees for ONERA M6 (default 3.06)."},
+            "leading_edge_spacing": {"type":"number","minimum":0.01,"maximum":0.25},
+            "wing_mesh_size": {"type":"number", "minimum":0.035, "maximum":0.25},
+            "steps_per_stage": {"type":"integer", "minimum":1, "maximum":5000},
+            "lts_cfl": {"type":"number", "exclusiveMinimum":0, "maximum":1},
             "amr_cycles": {"type": "integer", "description": "Number of 3D 1->8 AMR cycles (default 1)."},
         },
         "required": [],
@@ -1287,6 +1313,17 @@ def multiscale_dft_md_device_handler(args: dict[str, Any], **_kw: Any) -> str:
 
 
 def cfd3d_unstructured_amr_handler(args: dict[str, Any], **_kw: Any) -> str:
+    if args.get("case","onera_m6_wing") not in ("onera_m6_wing","spherical_blast_3d"):
+        return json.dumps(dict(verified=False,passed=False,error="unknown CFD case"))
+    if args.get("case", "onera_m6_wing") == "onera_m6_wing":
+        try:
+            h = float(args.get("wing_mesh_size",0.14))
+            spacing = float(args.get("leading_edge_spacing",h))
+            if not (0.035 <= h <= 0.25 and 0.01 <= spacing <= h
+                    and 1 <= int(args.get("steps_per_stage",220)) <= 5000):
+                raise ValueError("outside supported local mesh or iteration range")
+        except (ValueError,TypeError,OverflowError) as exc:
+            return json.dumps(dict(verified=False,passed=False,error=str(exc)))
     code = (
         "import json, sys\n"
         "from physir.cfd3d_amr import run_3d_spherical_blast_amr, run_onera_m6_3d_unstructured_amr\n"
@@ -1301,13 +1338,13 @@ def cfd3d_unstructured_amr_handler(args: dict[str, Any], **_kw: Any) -> str:
         "    b = run_3d_spherical_blast_amr(nx=6, ny=6, nz=6, amr_cycles=int(req.get('amr_cycles', 2)), use_metal_gpu=has_metal)\n"
         "    print(json.dumps({'verified': 'computed', 'passed': max(abs(b.mass_rel_conservation_defect),abs(b.energy_rel_conservation_defect)) < 1e-12 and b.gcl_max_closure_defect < 1e-11, 'initial_cells': b.initial_cells, 'final_cells': b.final_cells, 'mass_defect': b.mass_rel_conservation_defect, 'energy_defect': b.energy_rel_conservation_defect, 'gcl_defect': b.gcl_max_closure_defect, 'summary': f'[3D AMR BLAST] {b.initial_cells}->{b.final_cells} cells, mass_err={b.mass_rel_conservation_defect:.2e}, energy_err={b.energy_rel_conservation_defect:.2e}.'}))\n"
         "else:\n"
-        "    r = run_onera_m6_3d_unstructured_amr(mach=float(req.get('mach', 0.8395)), alpha_deg=float(req.get('alpha_deg', 3.06)), amr_cycles=int(req.get('amr_cycles', 1)), use_metal_gpu=has_metal)\n"
-        "    print(json.dumps({'verified': 'computed', 'passed': r.experimental_comparison['validated'], 'experimental_comparison': r.experimental_comparison, 'numerical_checks_passed': r.gcl_max_closure_defect < 1e-11 and all(__import__('math').isfinite(x) for x in (r.cl,r.cd,r.peak_local_mach)), 'initial_cells': r.initial_cells, 'final_cells': r.final_cells, 'n_wedge6_prisms': r.n_wedge6_prisms, 'cl': round(r.cl, 5), 'cd': round(r.cd, 5), 'cd_wmles': round(r.cd_viscous_wmles, 5), 'min_cp_upper': round(r.min_cp_upper, 4), 'summary': f'[3D STEP CAD ONERA M6 AMR] {r.initial_cells}->{r.final_cells} cells ({r.n_wedge6_prisms} wedge6 prisms), CL={r.cl:.4f}, CD={r.cd:.4f} (WMLES={r.cd_viscous_wmles:.5f}). Experimental agreement unverified.'}))\n"
+        "    r = run_onera_m6_3d_unstructured_amr(leading_edge_spacing=float(req['leading_edge_spacing']) if 'leading_edge_spacing' in req else None, max_cells=40000 if 'leading_edge_spacing' in req else 25000, wing_mesh_size=float(req.get('wing_mesh_size',0.14)), steps_per_stage=int(req.get('steps_per_stage',220)), lts_cfl=float(req.get('lts_cfl',0.07)), mach=float(req.get('mach', 0.8395)), alpha_deg=float(req.get('alpha_deg', 3.06)), amr_cycles=int(req.get('amr_cycles', 1)), use_metal_gpu=has_metal)\n"
+        "    print(json.dumps({'verified': 'computed', 'passed': r.experimental_comparison['validated'], 'experimental_comparison': r.experimental_comparison, 'spanwise_cp_sections':r.spanwise_cp_sections, 'numerical_checks_passed': r.gcl_max_closure_defect < 1e-11 and all(__import__('math').isfinite(x) for x in (r.cl,r.cd,r.peak_local_mach)), 'initial_cells': r.initial_cells, 'final_cells': r.final_cells, 'n_wedge6_prisms': r.n_wedge6_prisms, 'cl': round(r.cl, 5), 'cd': round(r.cd, 5), 'cd_wmles': round(r.cd_viscous_wmles, 5), 'min_cp_upper': round(r.min_cp_upper, 4), 'summary': f'[3D STEP CAD ONERA M6 AMR] {r.initial_cells}->{r.final_cells} cells ({r.n_wedge6_prisms} wedge6 prisms), CL={r.cl:.4f}, CD={r.cd:.4f} (WMLES={r.cd_viscous_wmles:.5f}). Experimental agreement unverified.'}))\n"
     )
     try:
         return json.dumps(_run_physir_ext_json(code, dict(args)))
     except Exception as exc:
-        return json.dumps({"verified": "assumed", "error": f"{type(exc).__name__}: {exc}"})
+        return json.dumps({"verified": False, "passed": False, "error": f"{type(exc).__name__}: {exc}"})
 
 
 def surrogate_certified_design_handler(args: dict[str, Any], **_kw: Any) -> str:

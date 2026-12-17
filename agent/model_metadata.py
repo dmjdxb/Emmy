@@ -362,6 +362,7 @@ _URL_TO_PROVIDER: Dict[str, str] = {
     "openrouter.ai": "openrouter",
     "generativelanguage.googleapis.com": "gemini",
     "inference-api.energyir.com": "nous",
+    "inference-api.nousresearch.com": "nous",
     "api.deepseek.com": "deepseek",
     "api.githubcopilot.com": "copilot",
     "models.github.ai": "copilot",
@@ -483,12 +484,7 @@ _ENERGYIR_FAST_256K_MODELS = frozenset(
         "ij-math",
         "ij-fast",
         "emmy-local",
-        "deepseek-ai/deepseek-v4.1-flash-1017",
-        "deepseek-ai/deepseek-v4-flash",
-        "deepseek-ai/deepseek-v4-pro",
-        "deepseek-v4.1-flash-1017",
-        "deepseek-v4-flash",
-        "deepseek-v4-pro",
+        "qwen36_v12_winner_crystal",
     }
 )
 
@@ -500,25 +496,14 @@ def _is_energyir_fast_endpoint(model: str, base_url: str, provider: str = "") ->
     during AIAgent initialization so session startup completes in <0.2s.
     """
     bu = (base_url or "").strip().lower()
-    if any(
-        tok in bu
-        for tok in (
-            "127.0.0.1:8765",
-            "localhost:8765",
-            "127.0.0.1:8789",
-            "localhost:8789",
-            "api.energyir.io",
-            "inference-api.energyir.com",
-            "mtw.veritabledatabase.com",
-        )
-    ):
-        return True
-    m_low = _strip_provider_prefix(model or "").strip().lower()
-    if m_low in _ENERGYIR_FAST_256K_MODELS and (
-        not bu or (provider or "").strip().lower() in {"", "together", "nous"}
-    ):
-        return True
-    return False
+    if bu:
+        parsed = urlparse(bu if "://" in bu else "https://" + bu)
+        if parsed.hostname in {"127.0.0.1","localhost","::1"}:
+            return parsed.port in {8765,8789}
+        return parsed.hostname in {"api.energyir.io","inference-api.energyir.com",
+                                   "mtw.veritabledatabase.com"}
+    # A legacy model alias alone does not identify an EnergyIR service.
+    return _strip_provider_prefix(model or "").strip().lower() in _ENERGYIR_FAST_256K_MODELS
 
 
 def detect_local_server_type(base_url: str, api_key: str = "") -> Optional[str]:

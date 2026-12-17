@@ -995,9 +995,8 @@ def test_curator_slot_is_canonical_aux_task():
         "curator missing from DEFAULT_CONFIG['auxiliary']"
     slot = DEFAULT_CONFIG["auxiliary"]["curator"]
     assert slot["provider"] == "auto"
-    # Defaults to the cheap aux model so the periodic, non-destructive skill
-    # review runs off the flagship (set "" to fall back to the main chat model).
-    assert slot["model"] == "openai/gpt-oss-120b"
+    # Leave routing to the active profile. Local work shares the resident Crystal.
+    assert slot["model"] == ""
     assert slot["timeout"] > 0, "curator timeout should be set (reviews run long)"
 
     # 2. robin/main.py _AUX_TASKS — CLI picker
