@@ -180,6 +180,12 @@
     ],
     "mac": {
       "category": "public.app-category.productivity",
+      "signIgnore": [
+        "/Contents/Frameworks/[^/]+\\.framework/Versions/Current/",
+        "/Contents/Frameworks/(Electron Framework|Mantle|ReactiveObjC|Squirrel)\\.framework/(?:\\1$|(?:Helpers|Libraries|Resources)/)",
+        "/Contents/Frameworks/Electron Framework\\.framework/Versions/[^/]+/Resources/(?:[^/]+\\.lproj/locale\\.pak|resources\\.pak|chrome_\\d+_percent\\.pak|MainMenu\\.nib|icudtl\\.dat|v8_context_snapshot\\.[^.]+\\.bin)$",
+        "/Contents/Resources/(?:app\\.asar|default_app\\.asar|backend\\.tar\\.gz|icon\\.icns|icon\\.ico)$"
+      ],
       "entitlements": "electron/entitlements.mac.plist",
       "entitlementsInherit": "electron/entitlements.mac.inherit.plist",
       "extendInfo": {

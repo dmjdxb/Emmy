@@ -38,6 +38,10 @@ exports.default = async function afterPack(context) {
     metadata.offlineBackendSha256 = hash.digest('hex')
     fs.writeFileSync(stamp, JSON.stringify(metadata, null, 2))
   }
+  if (context.electronPlatformName === 'darwin') {
+    const app = path.join(context.appOutDir, context.packager.appInfo.productFilename + '.app')
+    console.log('[mac] signing coverage', require('./check-mac-signing.cjs')(app))
+  }
   if (context.electronPlatformName !== 'win32') {
     return
   }
